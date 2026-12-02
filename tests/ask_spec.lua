@@ -99,6 +99,10 @@ describe("ask the agent", function()
     -- the owner stayed in the diff window: the thread window opened on its own
     truthy(s.overlay, "thread window auto-opened")
     eq(s.overlay.win, api.nvim_get_current_win())
+    -- RIKER-0329: the window is sized by overlay_geometry, not the old 100x30 box
+    local w, h = require("annodiff.ask").overlay_geometry(vim.o.columns, vim.o.lines - vim.o.cmdheight)
+    eq(w, api.nvim_win_get_width(s.overlay.win))
+    eq(h, api.nvim_win_get_height(s.overlay.win))
     press("q")
     eq(nil, s.overlay)
   end)
@@ -478,5 +482,51 @@ describe("answers show themselves", function()
     end)
     config.options.agent = vim.deepcopy(config.defaults.agent)
     vim.env.FAKE_CLAUDE_PAUSE = nil
+  end)
+end)
+
+-- RIKER-0329: the thread window takes most of the editor, capped on big
+-- screens, and never spills past the editor on small ones.
+describe("thread window size", function()
+  local geometry = require("annodiff.ask").overlay_geometry
+
+  local function fits(columns, lines)
+    local w, h, row, col = geometry(columns, lines)
+    truthy(w >= 1 and h >= 1, ("%dx%d: positive size"):format(columns, lines))
+    truthy(col + w + 2 <= columns, ("%dx%d: fits across with its border"):format(columns, lines))
+    truthy(row + h + 2 <= lines, ("%dx%d: fits down with its border"):format(columns, lines))
+    return w, h, row, col
+  end
+
+  it("a typical terminal: 90% wide, 85% tall, centred", function()
+    local w, h, row, col = fits(120, 40)
+    eq(108, w)
+    eq(34, h)
+    eq(2, row)
+    eq(5, col)
+  end)
+
+  it("bigger than the old 100x30 box on a 160x50 editor", function()
+    local w, h = fits(160, 50)
+    eq(140, w) -- capped: 90% would be 144
+    eq(42, h)
+    truthy(w > 100 and h > 30, "larger than before")
+  end)
+
+  it("a huge screen is capped so lines stay readable", function()
+    local w, h = fits(400, 120)
+    eq(140, w)
+    eq(60, h)
+  end)
+
+  it("small terminals stay inside the editor", function()
+    for _, size in ipairs({ { 80, 24 }, { 40, 12 }, { 20, 6 }, { 10, 4 }, { 3, 3 }, { 1, 1 } }) do
+      if size[1] > 2 and size[2] > 2 then
+        fits(size[1], size[2])
+      else
+        local w, h = geometry(size[1], size[2])
+        eq({ 1, 1 }, { w, h }, "degenerate editor: smallest window nvim accepts")
+      end
+    end
   end)
 end)

@@ -638,6 +638,25 @@ function M.update_overlay(s, t)
   end
 end
 
+M.OVERLAY_MAX_WIDTH = 140 -- text columns; past this, lines get too long to read
+M.OVERLAY_MAX_HEIGHT = 60
+
+--- Size and place the thread window: most of the editor (90% wide, 85% tall),
+--- capped for very large screens, and always inside the editor with its
+--- border on small terminals.
+---@param columns integer editor width
+---@param lines integer editor height above the command line
+---@return integer width, integer height, integer row, integer col
+function M.overlay_geometry(columns, lines)
+  local border = 2
+  local width = math.min(M.OVERLAY_MAX_WIDTH, math.floor(columns * 0.9), columns - border)
+  local height = math.min(M.OVERLAY_MAX_HEIGHT, math.floor(lines * 0.85), lines - border)
+  width, height = math.max(1, width), math.max(1, height)
+  local row = math.max(0, math.floor((lines - height - border) / 2))
+  local col = math.max(0, math.floor((columns - width - border) / 2))
+  return width, height, row, col
+end
+
 ---@param s annodiff.Session
 ---@param t annodiff.Thread
 function M.open_thread(s, t)
@@ -650,12 +669,11 @@ function M.open_thread(s, t)
   local buf = api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "markdown"
-  local width = math.min(100, math.floor(vim.o.columns * 0.8))
-  local height = math.min(30, math.floor(vim.o.lines * 0.7))
+  local width, height, row, col = M.overlay_geometry(vim.o.columns, vim.o.lines - vim.o.cmdheight)
   local win = api.nvim_open_win(buf, true, {
     relative = "editor",
-    row = math.floor((vim.o.lines - height) / 2),
-    col = math.floor((vim.o.columns - width) / 2),
+    row = row,
+    col = col,
     width = width,
     height = height,
     style = "minimal",
