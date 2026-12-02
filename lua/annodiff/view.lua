@@ -140,6 +140,18 @@ local function nav_maps(s, buf, opts)
   map(km.ask_file, function()
     ask.ask_file(s)
   end, "ask the agent about the file")
+  map(km.next_pane, function()
+    M.step_pane(s, vim.v.count1)
+  end, "next pane")
+  map(km.prev_pane, function()
+    M.step_pane(s, -vim.v.count1)
+  end, "previous pane")
+  map(km.focus_tree, function()
+    M.focus_tree(s)
+  end, "focus the tree (from the tree: the diff)")
+  map(km.pick_file, function()
+    M.pick_file(s)
+  end, s.doc and "jump to a heading" or "jump to a file")
   if not s.doc then
     map(km.toggle_layout, function()
       M.set_layout(s)
@@ -225,6 +237,10 @@ local function unmap_real(s)
     "ask",
     "ask_file",
     "toggle_layout",
+    "next_pane",
+    "prev_pane",
+    "focus_tree",
+    "pick_file",
   }) do
     each_lhs(km[key], function(l)
       pcall(vim.keymap.del, "n", l, { buffer = buf })
@@ -849,6 +865,107 @@ function M.step_file(s, delta, hunk)
     return
   end
   M.open_file(s, target, { focus = focused_side(s), hunk = hunk })
+end
+
+--- The review's windows in pane order: tree, old side (split only), new side.
+---@param s annodiff.Session
+---@return integer[]
+function M.panes(s)
+  local wins = {}
+  for _, key in ipairs({ "win_tree", "win_old", "win_new" }) do -- win_old is nil inline
+    local win = s[key]
+    if win and api.nvim_win_is_valid(win) then
+      table.insert(wins, win)
+    end
+  end
+  return wins
+end
+
+--- Move focus to the next / previous pane, wrapping around.
+---@param s annodiff.Session
+---@param delta integer
+function M.step_pane(s, delta)
+  local wins = M.panes(s)
+  if #wins == 0 then
+    return
+  end
+  local cur = api.nvim_get_current_win()
+  local at = 0
+  for i, win in ipairs(wins) do
+    if win == cur then
+      at = i
+    end
+  end
+  if at == 0 then -- a float or a window outside the review: count from the new side
+    at = #wins
+  end
+  api.nvim_set_current_win(wins[(at - 1 + delta) % #wins + 1])
+end
+
+--- Focus the tree; from the tree, go back to the diff.
+---@param s annodiff.Session
+function M.focus_tree(s)
+  local target = api.nvim_get_current_win() == s.win_tree and s.win_new or s.win_tree
+  if target and api.nvim_win_is_valid(target) then
+    api.nvim_set_current_win(target)
+  end
+end
+
+--- Pick a changed file (doc mode: a heading) with vim.ui.select and jump to it.
+--- Lists every file, also those the tree filter hides.
+---@param s annodiff.Session
+function M.pick_file(s)
+  if s.doc then
+    local heads = M.doc_headings(s)
+    if #heads == 0 then
+      notify("no headings")
+      return
+    end
+    vim.ui.select(heads, {
+      prompt = "Headings",
+      format_item = function(h)
+        return ("%s%s  :%d"):format(string.rep("  ", h.depth), h.text, h.line)
+      end,
+    }, function(choice)
+      if choice then
+        M.doc_goto(s, choice.line, true)
+      end
+    end)
+    return
+  end
+  if #s.files == 0 then
+    notify("no files")
+    return
+  end
+  local items = {}
+  for i, e in ipairs(s.files) do
+    table.insert(items, { index = i, entry = e })
+  end
+  vim.ui.select(items, {
+    prompt = "Changed files",
+    format_item = function(it)
+      local e = it.entry
+      local parts = { (e.status or "?"):sub(1, 1), e.path }
+      if e.old_path and e.old_path ~= e.path then
+        table.insert(parts, "← " .. e.old_path)
+      end
+      local n = s.store:count(e.path)
+      if n > 0 then
+        table.insert(parts, ("[%d note%s]"):format(n, n == 1 and "" or "s"))
+      end
+      if s.reviewed[e.path] then
+        table.insert(parts, "✓")
+      end
+      if it.index == s.current then
+        table.insert(parts, "(open)")
+      end
+      return table.concat(parts, " ")
+    end,
+  }, function(choice)
+    if choice and valid(s) then
+      M.open_file(s, choice.index, { focus = "new" })
+    end
+  end)
 end
 
 --- Toggle the reviewed mark of a file (revdiff <Space>).

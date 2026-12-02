@@ -189,6 +189,73 @@ describe(":Annodiff HEAD", function()
     eq(false, has)
   end)
 
+  it("\\w / \\W cycle tree -> old -> new, wrapping", function()
+    api.nvim_set_current_win(s.win_new)
+    press("\\w")
+    eq(s.win_tree, api.nvim_get_current_win())
+    press("\\w")
+    eq(s.win_old, api.nvim_get_current_win())
+    press("\\w")
+    eq(s.win_new, api.nvim_get_current_win())
+    press("\\W")
+    eq(s.win_old, api.nvim_get_current_win())
+    press("\\W\\W")
+    eq(s.win_new, api.nvim_get_current_win())
+  end)
+
+  it("\\w in the inline layout cycles tree <-> diff", function()
+    local view = require("annodiff.view")
+    view.set_layout(s, "inline")
+    api.nvim_set_current_win(s.win_new)
+    press("\\w")
+    eq(s.win_tree, api.nvim_get_current_win())
+    press("\\w")
+    eq(s.win_new, api.nvim_get_current_win())
+    view.set_layout(s, "split")
+    api.nvim_set_current_win(s.win_new)
+  end)
+
+  it("\\e focuses the tree, and from the tree goes back to the diff", function()
+    api.nvim_set_current_win(s.win_old)
+    press("\\e")
+    eq(s.win_tree, api.nvim_get_current_win())
+    press("\\e")
+    eq(s.win_new, api.nvim_get_current_win())
+  end)
+
+  it("\\f picks any file, filtered ones too, and opens it", function()
+    local orig = vim.ui.select
+    local shown
+    vim.ui.select = function(items, opts, on_choice)
+      shown = vim.tbl_map(opts.format_item, items)
+      for _, it in ipairs(items) do
+        if it.entry.path == "docs/new.md" then
+          on_choice(it)
+        end
+      end
+    end
+    s.filter = "annotated" -- hides every file but the open one in the tree
+    api.nvim_set_current_win(s.win_tree)
+    press("\\f")
+    vim.ui.select = orig
+    s.filter = nil
+    require("annodiff.view").render_tree(s)
+    eq(#s.files, #shown)
+    truthy(vim.tbl_contains(shown, "R src/new_name.lua ← src/old_name.lua (open)"), vim.inspect(shown))
+    eq("docs/new.md", path_of(s))
+    eq(s.win_new, api.nvim_get_current_win())
+  end)
+
+  it("pane / picker maps leave the real buffer when the review moves on", function()
+    require("annodiff.view").open_file(s, 2) -- src/new_name.lua: the real file
+    local real = api.nvim_win_get_buf(s.win_new)
+    eq("", vim.bo[real].buftype)
+    require("annodiff.view").open_file(s, 3)
+    for _, m in ipairs(api.nvim_buf_get_keymap(real, "n")) do
+      truthy(m.lhs ~= "\\w" and m.lhs ~= "\\f" and m.lhs ~= "\\e", m.lhs)
+    end
+  end)
+
   it("q closes the review tab", function()
     api.nvim_set_current_win(s.win_tree)
     press("q")

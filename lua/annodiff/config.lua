@@ -24,6 +24,10 @@ local M = {}
 ---@field ask string|false
 ---@field ask_file string|false
 ---@field toggle_layout string|false
+---@field next_pane string|false
+---@field prev_pane string|false
+---@field focus_tree string|false
+---@field pick_file string|false
 
 ---@class annodiff.Config
 ---@field tree_width integer
@@ -73,6 +77,10 @@ M.defaults = {
     ask = "<localleader>c", -- diff windows, normal / visual; opens the thread if there is one
     ask_file = "<localleader>C",
     toggle_layout = "<localleader>i",
+    next_pane = "<localleader>w", -- tree -> old -> new -> tree
+    prev_pane = "<localleader>W",
+    focus_tree = "<localleader>e", -- from the tree, back to the diff
+    pick_file = "<localleader>f", -- vim.ui.select over the changed files (headings in doc mode)
   },
 }
 

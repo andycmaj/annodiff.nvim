@@ -219,6 +219,9 @@ annotation, and an agent's answer to `\c` streamed in under the block.*
 | `<localleader>c` | diff windows (normal / visual) | ask the agent about the line or range; on a line with a thread, open it |
 | `<localleader>C` | everywhere | ask about the whole file, or open its thread |
 | `<localleader>i` | everywhere | toggle split / inline layout |
+| `<localleader>w` / `<localleader>W` | everywhere | focus the next / previous pane (tree → old → new, wrapping) |
+| `<localleader>e` | everywhere | focus the tree; from the tree, back to the diff |
+| `<localleader>f` | everywhere | pick a changed file (`vim.ui.select`, so Telescope / fzf-lua / snacks if they replace it) and open it; filtered files are listed too. In doc mode, pick a heading |
 
 In the annotation float: `<C-s>` (or `<CR>` in normal mode) saves, `q` / `<Esc>`
 in normal mode cancels. A note still open in the float when the review closes or Neovim
@@ -466,6 +469,10 @@ require("annodiff").setup({
     ask = "<localleader>c",
     ask_file = "<localleader>C",
     toggle_layout = "<localleader>i",
+    next_pane = "<localleader>w",
+    prev_pane = "<localleader>W",
+    focus_tree = "<localleader>e",
+    pick_file = "<localleader>f",
   },
 })
 ```

@@ -151,6 +151,10 @@ in |annodiff-config|.
   `<localleader>c`          diff (n / v)    ask the agent, or open the thread
   `<localleader>C`          everywhere      ask about the file
   `<localleader>i`          everywhere      toggle split / inline
+  `<localleader>w` / `W`    everywhere      next / previous pane (wraps)
+  `<localleader>e`          everywhere      focus tree; from tree, the diff
+  `<localleader>f`          everywhere      pick a file and open it (doc
+                                            mode: pick a heading)
 
 In the annotation float: `<C-s>` (or `<CR>` in normal mode) saves, `q` /
 `<Esc>` in normal mode cancels.
@@ -241,6 +245,10 @@ Threads fork `$ANNODIFF_AGENT_PARENT_SESSION` (or
       ask = "<localleader>c",
       ask_file = "<localleader>C",
       toggle_layout = "<localleader>i",
+      next_pane = "<localleader>w",
+      prev_pane = "<localleader>W",
+      focus_tree = "<localleader>e",
+      pick_file = "<localleader>f",
     },
   })
 <
