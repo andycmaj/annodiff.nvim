@@ -200,6 +200,12 @@ typing, in another float or outside the review, a notice says the answer is
 ready and the window opens once you are back in the review in normal mode.
 `agent = { auto_show = false }` turns this off.
 
+`y` first sends the thread to a cheap, tool-less `claude -p`
+(`agent.rewrite.model`, "haiku" by default), which rewrites the agreed
+suggestion as a standalone note; the annotation input opens with it when it
+is ready. If the pass fails or takes longer than `agent.rewrite.timeout_ms`,
+the raw answer is used. `agent.rewrite = false` skips the pass.
+
 Threads fork `$ANNODIFF_AGENT_PARENT_SESSION` (or
 `$REVDIFF_AGENT_PARENT_SESSION`) when set. Turn the feature off with
 `agent = false`.
@@ -221,6 +227,11 @@ Threads fork `$ANNODIFF_AGENT_PARENT_SESSION` (or
       args = {}, -- extra CLI arguments, appended last
       system_prompt = nil, -- replaces the default answer guidance
       auto_show = true, -- open the thread window when its answer arrives
+      rewrite = { -- y: a cheap pass rewrites the agreed suggestion as an annotation; false skips it
+        model = "haiku",
+        timeout_ms = 30000, -- past this, the raw answer is used
+        system_prompt = nil, -- replaces the default rewrite guidance
+      },
     },
     keymaps = {
       next_file = "<Tab>",

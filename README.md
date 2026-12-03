@@ -307,9 +307,16 @@ the tree header counts `⟢ 1 answering`.*
 thread.*
 
 `\c` on a line that has a thread opens it in a window: `c` follow-up (resumes
-the thread's session) or retry after a failure, `y` promote the answer to an
+the thread's session) or retry after a failure, `y` promote the thread to an
 annotation (an existing annotation there is kept above it), `x` cancel, `d`
 delete, `q` close. The tree header shows `⟢ N answering` while answers stream.
+
+Promoting first runs a cheap, tool-less `claude -p`
+(`agent.rewrite.model`, haiku by default) that rewrites the suggestion the
+thread settled on as a standalone note for the author; the annotation input
+opens with that text when it is ready. If the pass fails or takes longer than
+`agent.rewrite.timeout_ms`, the input opens with the raw answer instead;
+`agent.rewrite = false` skips it.
 
 When an answer (or an error) arrives, its thread window opens by itself, also
 after a follow-up. It does not take focus while you are busy: in insert,
@@ -444,6 +451,11 @@ require("annodiff").setup({
     args = {}, -- extra CLI arguments, appended last
     system_prompt = nil, -- replaces the default answer guidance
     auto_show = true, -- open the thread window when its answer arrives
+    rewrite = { -- y: a cheap pass rewrites the agreed suggestion as an annotation; false skips it
+      model = "haiku",
+      timeout_ms = 30000, -- past this, the raw answer is used
+      system_prompt = nil, -- replaces the default rewrite guidance
+    },
   },
   keymaps = {
     next_file = "<Tab>",

@@ -52,6 +52,13 @@ M.defaults = {
     args = {}, -- extra CLI arguments, appended last
     system_prompt = nil, -- replaces the default answer guidance
     auto_show = true, -- open the thread window when its answer arrives (waits while you type)
+    -- y in a thread: a cheap pass rewrites the agreed suggestion as an
+    -- annotation before the input opens; false seeds the raw answer
+    rewrite = {
+      model = "haiku",
+      timeout_ms = 30000, -- past this, the raw answer is used
+      system_prompt = nil, -- replaces the default rewrite guidance
+    },
   },
   keymaps = {
     next_file = "<Tab>",
