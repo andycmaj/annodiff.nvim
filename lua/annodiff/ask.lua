@@ -346,6 +346,10 @@ end
 
 function M.delete(s, t)
   M.cancel(s, t)
+  if s.rewrites and s.rewrites[t.id] then
+    s.rewrites[t.id].cancel()
+    s.rewrites[t.id] = nil
+  end
   s.job_seq[t.id] = (s.job_seq[t.id] or 0) + 1
   s.jobs[t.id] = nil
   s.threads:delete(t.id)
@@ -353,28 +357,93 @@ function M.delete(s, t)
   annotate.render(s)
 end
 
---- y: turn the last answer into an annotation at the same anchor. An existing
---- annotation there is kept above the answer, so nothing is overwritten unseen.
+--- Prompt for the rewrite pass: the whole thread, so the suggestion it
+--- settled on can be found, plus the line it is about.
+---@param s annodiff.Session
+---@param t annodiff.Thread
+---@param anchor? string
+function M.rewrite_prompt(s, t, anchor)
+  local out = { "Annotation for: " .. threads_mod.heading(t) }
+  if anchor and anchor ~= "" then
+    table.insert(out, "The line: " .. anchor)
+  end
+  table.insert(out, "")
+  table.insert(out, "Conversation:")
+  for _, turn in ipairs(t.turns) do
+    table.insert(out, "")
+    table.insert(out, "Reviewer: " .. vim.trim(turn.question))
+    if vim.trim(turn.answer) ~= "" then
+      table.insert(out, "")
+      table.insert(out, "Assistant: " .. vim.trim(turn.answer))
+    end
+  end
+  table.insert(out, "")
+  table.insert(out, "Write the annotation for the suggestion the conversation settled on.")
+  return table.concat(out, "\n") .. "\n"
+end
+
+--- y: turn the thread into an annotation at the same anchor. A cheap agent
+--- pass first rewrites the agreed suggestion as a standalone note (async; the
+--- raw answer is used if it fails, times out or is turned off), then the
+--- annotation input opens seeded with it. An existing annotation there is
+--- kept above it, so nothing is overwritten unseen.
 function M.promote(s, t)
   local answer = vim.trim(t.turns[#t.turns] and t.turns[#t.turns].answer or "")
   if answer == "" then
     notify("no answer to promote yet")
     return
   end
-  local existing = s.store:find(t.file, t.line, t.type)
-  local seed = existing and (existing.text .. "\n\n" .. answer) or answer
-  annotate.input("annotate: " .. threads_mod.heading(t), seed, function(text)
-    if not text or text == "" then
-      return
-    end
-    local rec = { file = t.file, line = t.line, end_line = t.end_line, type = t.type, text = text }
+  s.rewrites = s.rewrites or {}
+  if s.rewrites[t.id] then
+    notify("still rewriting the answer as an annotation")
+    return
+  end
+  -- the line's text; read again on submit, as the thread follows its line meanwhile
+  local function line_text()
     if t.line > 0 then
       local buf = annotate.buf_of(s, t.type == "-" and "old" or "new")
-      rec.anchor = buf and api.nvim_buf_get_lines(buf, t.line - 1, t.line, false)[1] or nil
+      return buf and api.nvim_buf_get_lines(buf, t.line - 1, t.line, false)[1] or nil
     end
-    s.store:add(rec)
-    annotate.changed(s)
+  end
+
+  local function open(body)
+    local existing = s.store:find(t.file, t.line, t.type)
+    local seed = existing and (existing.text .. "\n\n" .. body) or body
+    annotate.input("annotate: " .. threads_mod.heading(t), seed, function(text)
+      if not text or text == "" then
+        return
+      end
+      local rec = { file = t.file, line = t.line, end_line = t.end_line, type = t.type, text = text, anchor = line_text() }
+      s.store:add(rec)
+      annotate.changed(s)
+    end)
+  end
+
+  local cfg = agent_cfg()
+  local rcfg = claude.rewrite_config(cfg)
+  if not rcfg then
+    return open(answer)
+  end
+  notify("rewriting the answer as an annotation…")
+  local finished = false
+  local job, err = claude.rewrite(cfg, rcfg, M.rewrite_prompt(s, t, line_text()), s.root, function(text, why)
+    finished = true
+    s.rewrites[t.id] = nil
+    if s.closing or not s.threads:by(t.id) or why == "canceled" then
+      return
+    end
+    if not text then
+      notify(("rewrite failed (%s); using the answer as is"):format(why or "unknown"), vim.log.levels.WARN)
+    end
+    open(text or answer)
   end)
+  if not job then
+    notify(("rewrite failed (%s); using the answer as is"):format(err or "unknown"), vim.log.levels.WARN)
+    return open(answer)
+  end
+  if not finished then
+    s.rewrites[t.id] = job
+  end
 end
 
 --- Cancel everything in flight (review closing).
@@ -384,6 +453,10 @@ function M.shutdown(s)
     job.cancel()
   end
   s.jobs = {}
+  for _, job in pairs(s.rewrites or {}) do
+    job.cancel()
+  end
+  s.rewrites = {}
   M.close_overlay(s)
 end
 

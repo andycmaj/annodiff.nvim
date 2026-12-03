@@ -156,3 +156,63 @@ describe("threads", function()
     eq(1, t:streaming())
   end)
 end)
+
+describe("claude rewrite pass", function()
+  local claude = require("annodiff.agent.claude")
+  local root = vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p")))
+  local fake = vim.fs.joinpath(root, "tests", "fixtures", "fake-claude.sh")
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+
+  local function run(mode, rcfg)
+    vim.env.FAKE_CLAUDE_RECORD = dir .. "/rec"
+    vim.env.FAKE_CLAUDE_MODE = mode
+    local got
+    local job = claude.rewrite({ binary = fake }, rcfg or claude.rewrite_config({}), "the thread", dir, function(text, err)
+      got = { text = text, err = err }
+    end)
+    truthy(job, "started")
+    vim.wait(5000, function()
+      return got ~= nil
+    end, 20)
+    return got
+  end
+
+  it("defaults to haiku; false turns it off; a table overrides", function()
+    eq("haiku", claude.rewrite_config({}).model)
+    eq(nil, claude.rewrite_config({ rewrite = false }))
+    local r = claude.rewrite_config({ model = "opus", rewrite = { model = "x" } })
+    eq("x", r.model)
+    eq(claude.REWRITE_DEFAULTS.timeout_ms, r.timeout_ms)
+  end)
+
+  it("args: no tools, no saved session, own system prompt, the cheap model", function()
+    local args = claude.rewrite_args({ binary = "/x/claude", model = "opus" }, { model = "haiku" })
+    eq("/x/claude", args[1])
+    local i = vim.fn.index(args, "--tools")
+    eq("", args[i + 2])
+    truthy(vim.tbl_contains(args, "--no-session-persistence"))
+    eq(claude.REWRITE_SYSTEM_PROMPT, args[vim.fn.index(args, "--system-prompt") + 2])
+    eq({ "--model", "haiku" }, vim.list_slice(args, #args - 1))
+  end)
+
+  it("parse_result takes the result line and rejects errors", function()
+    eq("hi", claude.parse_result('{"type":"result","is_error":false,"result":" hi \\n"}'))
+    eq({ nil, "boom" }, { claude.parse_result('{"type":"result","is_error":true,"result":"boom"}') })
+    eq({ nil, "no result" }, { claude.parse_result("garbage") })
+  end)
+
+  it("returns the result and sends the prompt on stdin", function()
+    eq({ text = "hello" }, run("ok"))
+    eq("the thread", table.concat(vim.fn.readfile(dir .. "/rec.stdin"), "\n"))
+  end)
+
+  it("fails with the first stderr line", function()
+    eq({ err = "Error: not logged in" }, run("stderr"))
+  end)
+
+  it("times out", function()
+    eq({ err = "timed out" }, run("hang", { model = "haiku", timeout_ms = 300 }))
+    vim.env.FAKE_CLAUDE_MODE = "ok"
+  end)
+end)

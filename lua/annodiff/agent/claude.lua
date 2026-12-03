@@ -34,12 +34,18 @@ M.DISALLOWED_TOOLS = {
   "Bash(git show --out*)", "Bash(jj --config:*)", "Bash(jj --config-toml:*)", "Bash(jj diff --tool:*)",
 }
 
+---@class annodiff.RewriteConfig
+---@field model? string        cheap, fast model for the rewrite pass
+---@field timeout_ms? integer   past this the answer is used as is
+---@field system_prompt? string replaces the default rewrite guidance
+
 ---@class annodiff.AgentConfig
 ---@field binary? string
 ---@field model? string
 ---@field args? string[]
 ---@field system_prompt? string
 ---@field auto_show? boolean open the thread window when its answer arrives (default true)
+---@field rewrite? annodiff.RewriteConfig|false
 
 ---@class annodiff.AgentRequest
 ---@field prompt string
@@ -240,6 +246,140 @@ function M.ask(cfg, req, work_dir, on_event)
       end
       canceled = true
       kill()
+    end,
+  }
+end
+
+-- Rewrite ---------------------------------------------------------------------
+
+M.REWRITE_SYSTEM_PROMPT = "You turn a code review conversation into one review annotation. "
+  .. "The reviewer asked an assistant about a line of a diff and they settled on a suggestion. "
+  .. "Write that agreed suggestion as a clear, standalone note to the author of the change, "
+  .. "to be left on that line: say what to change and why, in plain imperative sentences. "
+  .. "No greeting, no preamble, no reference to the conversation, the reviewer or the assistant, "
+  .. "and no questions. Keep code identifiers and snippets that matter. Be brief. "
+  .. "Reply with the annotation text only."
+
+M.REWRITE_DEFAULTS = { model = "haiku", timeout_ms = 30 * 1000 }
+
+--- The effective rewrite settings, or nil when the pass is off.
+---@param cfg annodiff.AgentConfig
+---@return annodiff.RewriteConfig?
+function M.rewrite_config(cfg)
+  if cfg.rewrite == false then
+    return nil
+  end
+  return vim.tbl_extend("force", M.REWRITE_DEFAULTS, type(cfg.rewrite) == "table" and cfg.rewrite or {})
+end
+
+--- One-shot, tool-less, unsaved `claude -p` call that returns a single JSON result.
+---@param cfg annodiff.AgentConfig
+---@param rcfg annodiff.RewriteConfig
+---@return string[]
+function M.rewrite_args(cfg, rcfg)
+  local system = rcfg.system_prompt and rcfg.system_prompt ~= "" and rcfg.system_prompt or M.REWRITE_SYSTEM_PROMPT
+  local args = {
+    cfg.binary or "claude",
+    "-p", "--output-format", "json",
+    "--tools", "",
+    "--permission-mode", "dontAsk",
+    "--setting-sources", "user",
+    "--strict-mcp-config",
+    "--no-session-persistence",
+    "--system-prompt", system,
+  }
+  if rcfg.model and rcfg.model ~= "" then
+    vim.list_extend(args, { "--model", rcfg.model })
+  end
+  return args
+end
+
+--- The result text from `--output-format json` output (also takes stream-json:
+--- the last "result" line wins).
+---@param stdout string
+---@return string? text, string? err
+function M.parse_result(stdout)
+  local result
+  for line in (stdout or ""):gmatch("[^\n]+") do
+    local ok, obj = pcall(vim.json.decode, line)
+    if ok and type(obj) == "table" and obj.type == "result" then
+      result = obj
+    end
+  end
+  if not result then
+    return nil, "no result"
+  end
+  local text = type(result.result) == "string" and vim.trim(result.result) or ""
+  if result.is_error or text == "" then
+    return nil, text ~= "" and text or (result.subtype or "empty result")
+  end
+  return text
+end
+
+--- Rewrite text with a cheap model, off the UI thread. on_done runs once on
+--- the main loop with the text, or nil and why (failure, timeout, cancel).
+---@param cfg annodiff.AgentConfig
+---@param rcfg annodiff.RewriteConfig
+---@param prompt string
+---@param work_dir string
+---@param on_done fun(text: string?, err: string?)
+---@return annodiff.AgentJob? job, string? err
+function M.rewrite(cfg, rcfg, prompt, work_dir, on_done)
+  local done = false
+  local timer = vim.uv.new_timer()
+  local function finish(text, err)
+    if done then
+      return
+    end
+    done = true
+    if not timer:is_closing() then
+      timer:stop()
+      timer:close()
+    end
+    on_done(text, err)
+  end
+  local ok, proc = pcall(vim.system, M.rewrite_args(cfg, rcfg), {
+    cwd = work_dir,
+    stdin = prompt,
+    text = true,
+    detach = true, -- own process group, so a kill reaches its children too
+  }, function(out)
+    vim.schedule(function()
+      local text, err = M.parse_result(out.stdout)
+      if text and out.code == 0 then
+        return finish(text)
+      end
+      local first = (out.stderr or ""):match("^%s*([^\n]*%S)")
+      finish(nil, first or err or ("exit status " .. tostring(out.code)))
+    end)
+  end)
+  if not ok then
+    timer:close()
+    return nil, ("start %s: %s"):format(cfg.binary or "claude", tostring(proc))
+  end
+
+  -- give up without waiting for the process: SIGTERM the group, SIGKILL after a grace
+  local function stop(why)
+    if done then
+      return
+    end
+    local pid = proc.pid
+    pcall(vim.uv.kill, -pid, 15)
+    vim.defer_fn(function()
+      pcall(vim.uv.kill, -pid, 9)
+    end, M.CANCEL_GRACE_MS)
+    finish(nil, why)
+  end
+
+  timer:start(rcfg.timeout_ms or M.REWRITE_DEFAULTS.timeout_ms, 0, function()
+    vim.schedule(function()
+      stop("timed out")
+    end)
+  end)
+
+  return {
+    cancel = function()
+      stop("canceled")
     end,
   }
 end

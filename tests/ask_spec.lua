@@ -530,3 +530,127 @@ describe("thread window size", function()
     end
   end)
 end)
+
+describe("promote rewrites the agreed suggestion", function()
+  local claude = require("annodiff.agent.claude")
+  local repo = vim.fn.resolve(vim.fn.tempname())
+  vim.fn.mkdir(repo, "p")
+  sh(repo, { "git", "init", "-q", "-b", "main" })
+  vim.fn.writefile({ "local a = 1", "local b = 2", "return a + b" }, repo .. "/f.lua")
+  sh(repo, { "git", "add", "-A" })
+  sh(repo, { "git", "commit", "-q", "-m", "init" })
+  vim.fn.writefile({ "local a = 1", "local b = 20", "return a + b" }, repo .. "/f.lua")
+  vim.cmd.cd(repo)
+  vim.env.FAKE_CLAUDE_RECORD = repo .. "/rec"
+  vim.env.FAKE_CLAUDE_MODE = "ok"
+  config.options.agent = { binary = fake, auto_show = false } -- keep focus in the diff
+  quiet(function()
+    vim.cmd("Annodiff HEAD")
+  end)
+  local s = require("annodiff.view").current()
+
+  -- stub the agent call: record what it was given, answer when told to
+  local real_rewrite = claude.rewrite
+  local calls, pending = {}, nil
+  claude.rewrite = function(cfg, rcfg, prompt, work_dir, on_done)
+    table.insert(calls, { cfg = cfg, rcfg = rcfg, prompt = prompt, work_dir = work_dir })
+    pending = on_done
+    return { cancel = function() end }
+  end
+  local function reply(text, err)
+    local cb = pending
+    pending = nil
+    cb(text, err)
+    vim.wait(20, function()
+      return false
+    end)
+  end
+
+  api.nvim_win_set_cursor(s.win_new, { 2, 0 })
+  press("\\cshould b be 20?<C-s>")
+  local t = s.threads:get("f.lua", 2, "+")
+  wait_status(t, "idle")
+
+  local function promote()
+    api.nvim_set_current_win(s.win_new)
+    api.nvim_win_set_cursor(s.win_new, { 2, 0 })
+    press("\\c")
+    press("y")
+  end
+
+  it("y asks the cheap model with the whole thread and does not block", function()
+    promote()
+    eq(1, #calls)
+    eq("haiku", calls[1].rcfg.model)
+    eq(fake, calls[1].cfg.binary)
+    eq(s.root, calls[1].work_dir)
+    local p = calls[1].prompt
+    truthy(p:find("Annotation for: f.lua:2 (+)", 1, true), p)
+    truthy(p:find("The line: local b = 20", 1, true), p)
+    truthy(p:find("Reviewer: should b be 20?\n\nAssistant: hello", 1, true), p)
+    -- nothing opened yet: the UI is free while the rewrite runs
+    eq(nil, s.overlay)
+    eq(s.win_new, api.nvim_get_current_win(), "focus back in the diff, no input open yet")
+  end)
+
+  it("a second y while the rewrite runs starts no second call", function()
+    quiet(promote)
+    eq(1, #calls)
+  end)
+
+  it("the rewritten note seeds the annotation input", function()
+    reply("Keep `b` at 20: the total must be 21.")
+    eq("Keep `b` at 20: the total must be 21.", api.nvim_get_current_line())
+    press("<C-s>")
+    local a = s.store:find("f.lua", 2, "+")
+    eq("Keep `b` at 20: the total must be 21.", a.text)
+    eq("local b = 20", a.anchor)
+  end)
+
+  it("a failed or timed-out rewrite falls back to the answer, below the existing note", function()
+    local warned
+    local orig = vim.notify
+    vim.notify = function(msg, level)
+      if level == vim.log.levels.WARN then
+        warned = msg
+      end
+    end
+    promote()
+    reply(nil, "timed out")
+    vim.notify = orig
+    truthy(warned and warned:find("timed out", 1, true), warned)
+    local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+    eq({ "Keep `b` at 20: the total must be 21.", "", "hello" }, lines)
+    press("<Esc>")
+    vim.wait(20, function()
+      return false
+    end)
+  end)
+
+  it("rewrite = false skips the pass", function()
+    config.options.agent = { binary = fake, auto_show = false, rewrite = false }
+    local before = #calls
+    if api.nvim_win_get_config(0).relative ~= "" then
+      api.nvim_win_close(0, true)
+    end
+    promote()
+    eq(before, #calls)
+    eq("hello", api.nvim_buf_get_lines(0, -2, -1, false)[1])
+    api.nvim_win_close(0, true)
+  end)
+
+  it("the model is configurable", function()
+    config.options.agent = { binary = fake, auto_show = false, rewrite = { model = "claude-haiku-5-5", timeout_ms = 5000 } }
+    promote()
+    eq("claude-haiku-5-5", calls[#calls].rcfg.model)
+    eq(5000, calls[#calls].rcfg.timeout_ms)
+    reply(nil, "canceled") -- a canceled rewrite opens nothing
+    eq("", api.nvim_win_get_config(0).relative)
+  end)
+
+  claude.rewrite = real_rewrite
+  quiet(function()
+    vim.cmd("AnnodiffClose")
+  end)
+  config.options.agent = vim.deepcopy(config.defaults.agent)
+end)
