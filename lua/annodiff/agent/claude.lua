@@ -46,6 +46,7 @@ M.DISALLOWED_TOOLS = {
 ---@field system_prompt? string
 ---@field auto_show? boolean open the thread window when its answer arrives (default true)
 ---@field rewrite? annodiff.RewriteConfig|false
+---@field promote_input? annodiff.InputSize size of the annotation input `y` opens
 
 ---@class annodiff.AgentRequest
 ---@field prompt string

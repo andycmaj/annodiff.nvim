@@ -204,7 +204,11 @@ ready and the window opens once you are back in the review in normal mode.
 (`agent.rewrite.model`, "haiku" by default), which rewrites the agreed
 suggestion as a standalone note; the annotation input opens with it when it
 is ready. If the pass fails or takes longer than `agent.rewrite.timeout_ms`,
-the raw answer is used. `agent.rewrite = false` skips the pass.
+the raw answer is used. `agent.rewrite = false` skips the pass. That input
+is larger than the usual one and centred: 80% of the editor's width (at most
+140 columns) and 60% of its height. `agent.promote_input = { width, height }`
+sets it: fractions of the editor, or cells above 1; it always stays inside
+the editor.
 
 Threads fork `$ANNODIFF_AGENT_PARENT_SESSION` (or
 `$REVDIFF_AGENT_PARENT_SESSION`) when set. Turn the feature off with
@@ -232,6 +236,7 @@ Threads fork `$ANNODIFF_AGENT_PARENT_SESSION` (or
         timeout_ms = 30000, -- past this, the raw answer is used
         system_prompt = nil, -- replaces the default rewrite guidance
       },
+      promote_input = { width = 0.8, height = 0.6 }, -- y: centred input; fractions (<= 1) or cells
     },
     keymaps = {
       next_file = "<Tab>",

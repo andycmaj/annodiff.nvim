@@ -648,9 +648,104 @@ describe("promote rewrites the agreed suggestion", function()
     eq("", api.nvim_win_get_config(0).relative)
   end)
 
+  -- RIKER-0294: a promoted answer is long, so its input is large and centred
+  local function size_of_promote_input()
+    promote()
+    local win = api.nvim_get_current_win()
+    local c = api.nvim_win_get_config(win)
+    local got = { relative = c.relative, w = api.nvim_win_get_width(win), h = api.nvim_win_get_height(win) }
+    press("<Esc>")
+    vim.wait(20, function()
+      return false
+    end)
+    return got
+  end
+
+  it("the promote input is large and centred in the editor", function()
+    config.options.agent = { binary = fake, auto_show = false, rewrite = false }
+    local got = size_of_promote_input()
+    local w, h = annotate.input_geometry(vim.o.columns, vim.o.lines - vim.o.cmdheight)
+    eq({ relative = "editor", w = w, h = h }, got)
+    truthy(got.w > math.min(80, math.max(40, math.floor(vim.o.columns * 0.5))), "wider than the small input")
+    truthy(got.h > 5, "taller than the small input")
+  end)
+
+  it("the promote input size is configurable", function()
+    config.options.agent = { binary = fake, auto_show = false, rewrite = false, promote_input = { width = 50, height = 0.5 } }
+    local got = size_of_promote_input()
+    eq(50, got.w)
+    eq(math.floor((vim.o.lines - vim.o.cmdheight) * 0.5), got.h)
+  end)
+
+  it("the normal annotation input keeps its small size under the cursor", function()
+    api.nvim_set_current_win(s.win_new)
+    api.nvim_win_set_cursor(s.win_new, { 3, 0 })
+    press("\\a")
+    local win = api.nvim_get_current_win()
+    eq("win", api.nvim_win_get_config(win).relative, "under the cursor (nvim reports cursor floats as win)")
+    eq(5, api.nvim_win_get_height(win))
+    eq(math.min(80, math.max(40, math.floor(vim.o.columns * 0.5))), api.nvim_win_get_width(win))
+    press("<Esc><Esc>")
+    vim.wait(20, function()
+      return false
+    end)
+  end)
+
   claude.rewrite = real_rewrite
   quiet(function()
     vim.cmd("AnnodiffClose")
   end)
   config.options.agent = vim.deepcopy(config.defaults.agent)
+end)
+
+-- RIKER-0294: the promote input takes most of the editor, capped on big
+-- screens, and never spills past the editor on small ones.
+describe("promote input size", function()
+  local geometry = annotate.input_geometry
+
+  local function fits(columns, lines, size)
+    local w, h, row, col = geometry(columns, lines, size)
+    truthy(w >= 1 and h >= 1, ("%dx%d: positive size"):format(columns, lines))
+    truthy(col + w + 2 <= columns, ("%dx%d: fits across with its border"):format(columns, lines))
+    truthy(row + h + 2 <= lines, ("%dx%d: fits down with its border"):format(columns, lines))
+    return w, h, row, col
+  end
+
+  it("a typical terminal: 80% wide, 60% tall, centred", function()
+    local w, h, row, col = fits(120, 40)
+    eq(96, w)
+    eq(24, h)
+    eq(7, row)
+    eq(11, col)
+  end)
+
+  it("a huge screen is capped in width so lines stay readable", function()
+    local w, h = fits(400, 120)
+    eq(140, w)
+    eq(72, h)
+  end)
+
+  it("sizes are fractions or cells, and a partial size keeps the other default", function()
+    local function wh(size)
+      local w, h = fits(120, 40, size)
+      return { w, h }
+    end
+    eq({ 60, 20 }, wh({ width = 60, height = 20 }))
+    eq({ 118, 24 }, wh({ width = 1 })) -- 100% minus the border
+    eq({ 96, 10 }, wh({ height = 0.25 }))
+  end)
+
+  it("sizes larger than the editor are capped to it", function()
+    local w, h = fits(80, 24, { width = 500, height = 500 })
+    eq(78, w)
+    eq(22, h)
+  end)
+
+  it("small terminals stay inside the editor", function()
+    for _, size in ipairs({ { 80, 24 }, { 40, 12 }, { 20, 6 }, { 10, 4 }, { 3, 3 } }) do
+      fits(size[1], size[2])
+    end
+    local w, h = geometry(1, 1)
+    eq({ 1, 1 }, { w, h }, "degenerate editor: smallest window nvim accepts")
+  end)
 end)
