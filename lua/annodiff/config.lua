@@ -31,7 +31,7 @@ local M = {}
 
 ---@class annodiff.Config
 ---@field tree_width integer
----@field layout "split"|"inline"
+---@field layout "split"|"inline" default "inline"; per review `--split` / `--inline`, or toggle with `toggle_layout`
 ---@field history boolean write a revdiff-format history entry when a review with annotations closes
 ---@field history_dir? string default $REVDIFF_HISTORY_DIR or ~/.config/revdiff/history
 ---@field send_command? string default $ANNODIFF_SEND_COMMAND, then $REVDIFF_POST_FLUSH_COMMAND
@@ -40,7 +40,7 @@ local M = {}
 ---@field keymaps annodiff.Keymaps
 M.defaults = {
   tree_width = 35,
-  layout = "split", -- or "inline": one window, removed lines drawn as ghost rows
+  layout = "inline", -- one window, removed lines drawn as ghost rows; or "split": old | new in diff mode
   history = true,
   history_dir = nil,
   send_command = nil, -- sh -c command; annotations on stdin (revdiff post-flush-command)

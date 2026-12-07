@@ -91,7 +91,7 @@ describe("annotations in a review", function()
   write(repo, "app.lua", { "local a = 1", "local b = 20", "local c = 3", "local d = 4", "local e = 5", "return a + b + c" })
   write(repo, "lib.lua", { "return { x = 1 }" })
   vim.cmd.cd(repo)
-  vim.cmd("Annodiff HEAD")
+  vim.cmd("Annodiff --split HEAD")
   local s = require("annodiff.view").current()
 
   it("\\a on a changed line in the new window records a '+' annotation", function()

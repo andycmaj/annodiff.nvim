@@ -1,7 +1,7 @@
 # annodiff.nvim
 
-Review git diffs inside Neovim: a changed-file tree beside native diff windows
-(or one inline window), with the worktree side as your real, editable file
+Review git diffs inside Neovim: a changed-file tree beside one inline diff window
+(or native side-by-side diff windows), with the worktree side as your real, editable file
 (LSP, treesitter, gitsigns all work). Neovim port of [revdiff](https://github.com/andycmaj/revdiff).
 Annotate lines, ranges and files; export in revdiff's `##` format so the
 revdiff agent skills read it unchanged. Annotations and reviewed marks persist
@@ -9,10 +9,10 @@ per review and follow the code when it moves. Send them to an agent, or ask
 a read-only agent about a line and read the answer in place (see
 [docs/plan.md](docs/plan.md)).
 
-![Split layout: changed-file tree, old and new sides in diff mode, annotations under the lines they belong to](docs/images/split.png)
+![Inline layout: removed lines as ghost rows, an annotation and an agent answer under the changed block](docs/images/inline.png)
 
-*Split layout: the changed-file tree beside old and new in diff mode, with
-annotations drawn under their lines.*
+*Inline layout (the default): removed lines as ghost rows above their replacement, a
+range annotation, and an agent's answer to `\c` streamed in under the block.*
 
 Neovim 0.10+, no dependencies.
 
@@ -43,7 +43,7 @@ return {
   },
   opts = {
     -- every option is optional; see Config below
-    layout = "inline",
+    -- layout = "split", -- old | new side by side instead of the inline default
     -- agent = { model = "haiku" }, -- cheaper, faster inline answers
   },
 }
@@ -163,14 +163,14 @@ relying on detection.
 
 ### Layouts
 
-- **split** (default): `tree | old | new`, Neovim's diff mode.
-- **inline**: `tree | new`. One window with the new side (your real file for
+- **inline** (default): `tree | new`. One window with the new side (your real file for
   worktree reviews): added lines highlighted, removed lines drawn as ghost
   rows above the line they were removed before (below the last line when
   removed at the end). A deleted file shows its old content with every line
   marked removed; an added file is all highlighted.
+- **split**: `tree | old | new`, Neovim's diff mode.
 
-Pick per review with `:Annodiff --inline ...` / `--split`, make inline the
+Pick per review with `:Annodiff --split ...` / `--inline`, make split the
 default in your plugin config, or switch any time with `\i` /
 `:AnnodiffLayout [inline|split]`:
 
@@ -179,11 +179,11 @@ default in your plugin config, or switch any time with `\i` /
 {
   "andycmaj/annodiff.nvim",
   cmd = { "Annodiff", "AnnodiffLayout" },
-  opts = { layout = "inline" },
+  opts = { layout = "split" },
 }
 
 -- or without a plugin manager
-require("annodiff").setup({ layout = "inline" })
+require("annodiff").setup({ layout = "split" })
 ```
 
 In inline, `]c` / `[c` step through the changed rows, and since the cursor
@@ -192,10 +192,10 @@ it open a picker: the line itself, each removed line, or the whole removed
 block. Notes on removed lines keep their old-side numbers, so the export is
 the same in both layouts.
 
-![Inline layout: removed lines as ghost rows, an annotation and an agent answer under the changed block](docs/images/inline.png)
+![Split layout: changed-file tree, old and new sides in diff mode, annotations under the lines they belong to](docs/images/split.png)
 
-*Inline layout: removed lines as ghost rows above their replacement, a range
-annotation, and an agent's answer to `\c` streamed in under the block.*
+*Split layout: the changed-file tree beside old and new in diff mode, with
+annotations drawn under their lines.*
 
 ### Keys
 
@@ -443,7 +443,7 @@ contract as revdiff's: annotations on stdout, exit 10 when there are any).
 ```lua
 require("annodiff").setup({
   tree_width = 35,
-  layout = "split", -- or "inline"
+  layout = "inline", -- or "split": old | new in diff mode
   history = true, -- revdiff-format history entry on close
   history_dir = nil, -- default $REVDIFF_HISTORY_DIR or ~/.config/revdiff/history
   send_command = nil, -- sh -c; annotations on stdin
