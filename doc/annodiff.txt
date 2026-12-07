@@ -18,8 +18,8 @@ CONTENTS                                                   *annodiff-contents*
 ==============================================================================
 1. INTRODUCTION                                               *annodiff-intro*
 
-annodiff.nvim shows a changed-file tree beside native diff windows (or one
-inline window). The worktree side is your real, editable file, so LSP,
+annodiff.nvim shows a changed-file tree beside one inline diff window (or
+native side-by-side diff windows). The worktree side is your real, editable file, so LSP,
 treesitter and gitsigns all work. Annotate lines, ranges and files, export
 them in revdiff's `##` format, send them to an agent, or ask a read-only
 agent about a line and read the answer in place.
@@ -118,9 +118,9 @@ review's root, a ref is refused, and state lives under
 ==============================================================================
 5. LAYOUTS                                                  *annodiff-layouts*
 
-split (default)  `tree | old | new` in Neovim's diff mode.
-inline           `tree | new`: added lines highlighted, removed lines drawn as
+inline (default) `tree | new`: added lines highlighted, removed lines drawn as
                  ghost rows above the line they were removed before.
+split            `tree | old | new` in Neovim's diff mode.
 
 Pick per review with `--inline` / `--split`, set `layout` in
 |annodiff-config|, or toggle with `<localleader>i` / |:AnnodiffLayout|.
@@ -220,7 +220,7 @@ Threads fork `$ANNODIFF_AGENT_PARENT_SESSION` (or
 >lua
   require("annodiff").setup({
     tree_width = 35,
-    layout = "split", -- or "inline"
+    layout = "inline", -- or "split"
     history = true, -- revdiff-format history entry on close
     history_dir = nil, -- $REVDIFF_HISTORY_DIR or ~/.config/revdiff/history
     send_command = nil, -- sh -c; annotations on stdin

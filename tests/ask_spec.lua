@@ -83,7 +83,7 @@ describe("ask the agent", function()
   vim.env.ANNODIFF_AGENT_PARENT_SESSION = "claude:parent-123"
   config.options.agent = { binary = fake }
   quiet(function()
-    vim.cmd("Annodiff HEAD")
+    vim.cmd("Annodiff --split HEAD")
   end)
   local s = require("annodiff.view").current()
 
@@ -350,7 +350,7 @@ describe("answers show themselves", function()
   vim.env.FAKE_CLAUDE_PAUSE = "0.4"
   config.options.agent = { binary = fake }
   quiet(function()
-    vim.cmd("Annodiff HEAD")
+    vim.cmd("Annodiff --split HEAD")
   end)
   local s = require("annodiff.view").current()
 
@@ -545,7 +545,7 @@ describe("promote rewrites the agreed suggestion", function()
   vim.env.FAKE_CLAUDE_MODE = "ok"
   config.options.agent = { binary = fake, auto_show = false } -- keep focus in the diff
   quiet(function()
-    vim.cmd("Annodiff HEAD")
+    vim.cmd("Annodiff --split HEAD")
   end)
   local s = require("annodiff.view").current()
 

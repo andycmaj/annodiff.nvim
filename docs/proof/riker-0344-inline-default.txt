@@ -1,0 +1,23 @@
+# RIKER-0344: inline is the default layout
+# Red: the new 'default layout' spec against the old config.lua (layout = "split")
+  FAIL default layout > is inline out of the box
+  FAIL default layout > a ref vs the worktree opens inline on the real file
+  FAIL default layout > A...B opens inline with a read-only new side
+  FAIL default layout > the toggle still switches an inline review to split
+24 passed, 4 failed
+
+# Green: full suite with layout = "inline", rebased on origin/main 3b80ad1 (make test)
+  ok   default layout > is inline out of the box
+  ok   default layout > a ref vs the worktree opens inline on the real file
+  ok   default layout > A...B opens inline with a read-only new side
+  ok   default layout > setup({ layout = 'split' }) wins over the default
+  ok   default layout > --split on the command wins over the inline default
+  ok   default layout > the toggle still switches an inline review to split
+279 passed, 0 failed
+
+# Doc mode specs (unchanged, still pass)
+36 passed, 0 failed
+
+# After rebase, main's new 'promote rewrites the agreed suggestion' spec opened with bare :Annodiff HEAD;
+# Under inline, \c on a line with ghost rows opens a picker, so no thread was made and 36 specs cascaded.
+# Pinned it to --split like the other split-mechanics specs.
