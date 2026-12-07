@@ -59,6 +59,9 @@ M.defaults = {
       timeout_ms = 30000, -- past this, the raw answer is used
       system_prompt = nil, -- replaces the default rewrite guidance
     },
+    -- y: the annotation input for a promoted answer, centred; fractions of
+    -- the editor (<= 1) or cells (> 1), always kept inside the editor
+    promote_input = { width = 0.8, height = 0.6 },
   },
   keymaps = {
     next_file = "<Tab>",

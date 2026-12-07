@@ -316,7 +316,10 @@ Promoting first runs a cheap, tool-less `claude -p`
 thread settled on as a standalone note for the author; the annotation input
 opens with that text when it is ready. If the pass fails or takes longer than
 `agent.rewrite.timeout_ms`, the input opens with the raw answer instead;
-`agent.rewrite = false` skips it.
+`agent.rewrite = false` skips it. That input is larger than the usual one and
+centred: 80% of the editor's width (at most 140 columns) and 60% of its
+height, set with `agent.promote_input` (fractions of the editor, or cells
+above 1; always kept inside the editor).
 
 When an answer (or an error) arrives, its thread window opens by itself, also
 after a follow-up. It does not take focus while you are busy: in insert,
@@ -456,6 +459,7 @@ require("annodiff").setup({
       timeout_ms = 30000, -- past this, the raw answer is used
       system_prompt = nil, -- replaces the default rewrite guidance
     },
+    promote_input = { width = 0.8, height = 0.6 }, -- y: centred input; fractions (<= 1) or cells
   },
   keymaps = {
     next_file = "<Tab>",

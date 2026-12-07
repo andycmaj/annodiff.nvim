@@ -426,31 +426,69 @@ function M.keep_draft()
   end
 end
 
+---@class annodiff.InputSize
+---@field width? number  fraction of the editor (<= 1) or columns (> 1)
+---@field height? number fraction of the editor (<= 1) or rows (> 1)
+
+M.INPUT_SIZE = { width = 0.8, height = 0.6 }
+M.INPUT_MAX_WIDTH = 140 -- text columns when width is a fraction; past this, lines get too long to read
+
+--- Size and place a large, centred input (promoting an agent answer):
+--- `size` as fractions of the editor or absolute cells, always inside the
+--- editor with its border.
+---@param columns integer editor width
+---@param lines integer editor height above the command line
+---@param size? annodiff.InputSize missing fields fall back to M.INPUT_SIZE
+---@return integer width, integer height, integer row, integer col
+function M.input_geometry(columns, lines, size)
+  size = vim.tbl_extend("force", M.INPUT_SIZE, size or {})
+  local border = 2
+  local function cells(v, total, cap)
+    if v <= 1 then
+      return math.min(cap, math.floor(total * v))
+    end
+    return math.floor(v)
+  end
+  local width = math.min(cells(size.width, columns, M.INPUT_MAX_WIDTH), columns - border)
+  local height = math.min(cells(size.height, lines, math.huge), lines - border)
+  width, height = math.max(1, width), math.max(1, height)
+  local row = math.max(0, math.floor((lines - height - border) / 2))
+  local col = math.max(0, math.floor((columns - width - border) / 2))
+  return width, height, row, col
+end
+
 --- Floating editor. on_done(text) gets the trimmed text, or nil on cancel.
+--- Opens a small box under the cursor; with opts.size, a large box centred
+--- in the editor (see M.input_geometry).
 ---@param title string
 ---@param initial string
 ---@param on_done fun(text: string?)
----@param opts? {keep_draft?: boolean} keep_draft: an annotation; M.keep_draft() and \q save it
+---@param opts? {keep_draft?: boolean, size?: annodiff.InputSize} keep_draft: an annotation; M.keep_draft() and \q save it
 function M.input(title, initial, on_done, opts)
   local buf = api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "markdown"
   api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(initial, "\n", { plain = true }))
-  local width = math.min(80, math.max(40, math.floor(vim.o.columns * 0.5)))
-  local win = api.nvim_open_win(buf, true, {
-    relative = "cursor",
-    row = 1,
-    col = 0,
-    width = width,
-    height = 5,
+  local place
+  if opts and opts.size then
+    local width, height, row, col = M.input_geometry(vim.o.columns, vim.o.lines - vim.o.cmdheight, opts.size)
+    place = { relative = "editor", row = row, col = col, width = width, height = height }
+  else
+    local width = math.min(80, math.max(40, math.floor(vim.o.columns * 0.5)))
+    place = { relative = "cursor", row = 1, col = 0, width = width, height = 5 }
+  end
+  local win = api.nvim_open_win(buf, true, vim.tbl_extend("force", place, {
     style = "minimal",
     border = "rounded",
     title = " " .. title .. " ",
     title_pos = "left",
     footer = " <C-s> save · <Esc><Esc> or q cancel · empty deletes ",
     footer_pos = "right",
-  })
+  }))
   vim.wo[win].wrap = true
+  if opts and opts.size then
+    vim.wo[win].linebreak = true
+  end
   local done = false
   local draft
   local function text_now()

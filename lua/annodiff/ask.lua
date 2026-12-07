@@ -406,6 +406,8 @@ function M.promote(s, t)
     end
   end
 
+  -- a promoted answer is long: a large, centred input instead of the small one
+  local promote_size = type(agent_cfg().promote_input) == "table" and agent_cfg().promote_input or {}
   local function open(body)
     local existing = s.store:find(t.file, t.line, t.type)
     local seed = existing and (existing.text .. "\n\n" .. body) or body
@@ -416,7 +418,7 @@ function M.promote(s, t)
       local rec = { file = t.file, line = t.line, end_line = t.end_line, type = t.type, text = text, anchor = line_text() }
       s.store:add(rec)
       annotate.changed(s)
-    end)
+    end, { size = promote_size })
   end
 
   local cfg = agent_cfg()
