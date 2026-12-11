@@ -157,6 +157,12 @@ local function nav_maps(s, buf, opts)
       M.set_layout(s)
     end, "toggle split / inline layout")
   end
+  map(km.focus_left, function()
+    M.focus_step(s, -1)
+  end, "window to the left (tree / diff), then tmux")
+  map(km.focus_right, function()
+    M.focus_step(s, 1)
+  end, "window to the right (tree / diff), then tmux")
   if not opts.tree and not s.doc then
     map(km.toggle_reviewed, function()
       M.toggle_reviewed(s, s.current)
@@ -241,6 +247,8 @@ local function unmap_real(s)
     "prev_pane",
     "focus_tree",
     "pick_file",
+    "focus_left",
+    "focus_right",
   }) do
     each_lhs(km[key], function(l)
       pcall(vim.keymap.del, "n", l, { buffer = buf })
@@ -900,6 +908,29 @@ function M.step_pane(s, delta)
     at = #wins
   end
   api.nvim_set_current_win(wins[(at - 1 + delta) % #wins + 1])
+end
+
+--- Move focus one review window left (-1) or right (1): tree, old, new. Past the
+--- outer edge, do what <C-h>/<C-l> do without annodiff: vim-tmux-navigator's
+--- :TmuxNavigateLeft/Right when installed (it moves to the tmux pane beyond),
+--- else :wincmd h/l.
+---@param s annodiff.Session
+---@param delta -1|1
+function M.focus_step(s, delta)
+  local wins = M.panes(s)
+  local cur = api.nvim_get_current_win()
+  for i, win in ipairs(wins) do
+    if win == cur and wins[i + delta] then
+      api.nvim_set_current_win(wins[i + delta])
+      return
+    end
+  end
+  local cmd = delta < 0 and "TmuxNavigateLeft" or "TmuxNavigateRight"
+  if vim.fn.exists(":" .. cmd) == 2 then
+    vim.cmd(cmd)
+  else
+    vim.cmd.wincmd(delta < 0 and "h" or "l")
+  end
 end
 
 --- Focus the tree; from the tree, go back to the diff.

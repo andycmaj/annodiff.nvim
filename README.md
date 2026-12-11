@@ -222,6 +222,7 @@ annotations drawn under their lines.*
 | `<localleader>w` / `<localleader>W` | everywhere | focus the next / previous pane (tree → old → new, wrapping) |
 | `<localleader>e` | everywhere | focus the tree; from the tree, back to the diff |
 | `<localleader>f` | everywhere | pick a changed file (`vim.ui.select`, so Telescope / fzf-lua / snacks if they replace it) and open it; filtered files are listed too. In doc mode, pick a heading |
+| `<C-h>` / `<C-l>` | everywhere | focus the window to the left / right (tree, old, new); past the outer edge, [vim-tmux-navigator](https://github.com/christoomey/vim-tmux-navigator)'s `:TmuxNavigateLeft` / `Right` when installed (on to the tmux pane), else `:wincmd h` / `l` |
 
 In the annotation float: `<C-s>` (or `<CR>` in normal mode) saves, `q` / `<Esc>`
 in normal mode cancels. A note still open in the float when the review closes or Neovim
@@ -489,6 +490,8 @@ require("annodiff").setup({
     prev_pane = "<localleader>W",
     focus_tree = "<localleader>e",
     pick_file = "<localleader>f",
+    focus_left = "<C-h>",
+    focus_right = "<C-l>",
   },
 })
 ```

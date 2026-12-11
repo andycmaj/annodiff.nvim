@@ -28,6 +28,8 @@ local M = {}
 ---@field prev_pane string|false
 ---@field focus_tree string|false
 ---@field pick_file string|false
+---@field focus_left string|false
+---@field focus_right string|false
 
 ---@class annodiff.Config
 ---@field tree_width integer
@@ -91,6 +93,10 @@ M.defaults = {
     prev_pane = "<localleader>W",
     focus_tree = "<localleader>e", -- from the tree, back to the diff
     pick_file = "<localleader>f", -- vim.ui.select over the changed files (headings in doc mode)
+    -- move between tree and diff windows; at the outer edge, :TmuxNavigateLeft/Right
+    -- when vim-tmux-navigator is installed (on to the tmux pane), else :wincmd h/l
+    focus_left = "<C-h>",
+    focus_right = "<C-l>",
   },
 }
 
