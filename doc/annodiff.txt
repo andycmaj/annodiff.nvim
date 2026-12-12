@@ -155,6 +155,11 @@ in |annodiff-config|.
   `<localleader>e`          everywhere      focus tree; from tree, the diff
   `<localleader>f`          everywhere      pick a file and open it (doc
                                             mode: pick a heading)
+  `<C-h>` / `<C-l>`         everywhere      window left / right (tree, diff)
+
+`<C-h>` / `<C-l>` past the outer edge run `:TmuxNavigateLeft` / `Right` when
+vim-tmux-navigator is installed, so they go on to the tmux pane beyond; without
+it, `:wincmd h` / `l`.
 
 In the annotation float: `<C-s>` (or `<CR>` in normal mode) saves, `q` /
 `<Esc>` in normal mode cancels.
@@ -265,6 +270,8 @@ Threads fork `$ANNODIFF_AGENT_PARENT_SESSION` (or
       prev_pane = "<localleader>W",
       focus_tree = "<localleader>e",
       pick_file = "<localleader>f",
+      focus_left = "<C-h>",
+      focus_right = "<C-l>",
     },
   })
 <

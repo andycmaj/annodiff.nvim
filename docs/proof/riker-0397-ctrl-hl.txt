@@ -1,0 +1,11 @@
+# Live proof (RIKER-0397): real tmux server, real nvim with the user's config (vim-tmux-navigator
+# installed), this checkout loaded as open.sh loads it. Produced by docs/proof/riker-0397-ctrl-hl.sh <checkout> <scratch dir>.
+focus_step from: @<checkout>/lua/annodiff/view.lua   :TmuxNavigateLeft exists: 2
+tmux panes: 0 cat | 1 nvim | 2 cat
+start nvim window: new   active tmux pane: 1
+C-h   nvim window: old   active tmux pane: 1
+C-h   nvim window: tree  active tmux pane: 1
+C-h   nvim window: tree  active tmux pane: 0
+C-l   nvim window: old   active tmux pane: 1
+C-l   nvim window: new   active tmux pane: 1
+C-l   nvim window: new   active tmux pane: 2
