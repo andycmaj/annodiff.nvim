@@ -1,0 +1,37 @@
+
+=== 1. open.sh --last
+last answer: <scratch>/p477/tmp/annodiff-last/00000004/cache-plan.md
+opened annodiff (--doc <scratch>/p477/tmp/annodiff-last/00000004/cache-plan.md) in a tmux popup over this pane (a new window if a popup is already up there), in <scratch>/p477/tmp/annodiff-last/00000004; notes will be sent to pane %0
+exit 0
+file: tmp/annodiff-last/00000004/cache-plan.md
+--- its text:
+## Cache plan
+
+1. Key entries by path and mtime.
+2. Drop an entry when its file changes.
+3. Cap the cache at 200 entries.
+--- client screen (top 8 lines):
+
+         ┌─ annodiff: cache-plan.md ────────────────────────────────────────────────────────────────────────────────────
+         │ [No Name]  2 cache-plan.md                                                                                   
+         │cache-plan.md                      │## Cache plan                                                             
+         │1 heading                          │                                                                          
+         │Cache plan                         │1. Key entries by path and mtime.                                         
+         │~                                  │2. Drop an entry when its file changes.                                   
+         │~                                  │3. Cap the cache at 200 entries.                                          
+
+=== 2. a note on line 4, then \q: it reaches the Claude pane as <name>.md:4
+--- pasted into the Claude pane:
+annodiff annotations (from /annodiff nvim, review: cache-plan.md; the review is closed, this is the final set):
+
+## cache-plan.md:4 ( )
+why 200?
+
+
+=== 3. open.sh --last with extra args is refused
+error: --last takes no other arguments
+exit 1
+
+=== 4. no transcript for the session: a clear error, nothing opens
+error: no Claude transcript found for this session (missing) under <scratch>/p477/claude/projects
+exit 1
