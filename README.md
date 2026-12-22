@@ -153,6 +153,13 @@ notes survive even when no send or close runs), and no revdiff history entry is 
 `/annodiff` annotates one of Claude's own messages: it writes the message to a scratch
 `.md` file and opens it with `--doc`.
 
+`/annodiff last` opens Claude's last answer that way without retyping it. The skill runs
+`open.sh --last`, which reads the answer from the session's transcript
+(`~/.claude/projects/<project>/<session id>.jsonl`, found by `$CLAUDE_CODE_SESSION_ID`).
+The answer is the final message of the last finished turn: the text after its last tool
+call, verbatim. The file goes to `$TMPDIR/annodiff-last/<id>/<first words>.md`, and the
+same answer always reopens the same file, so its notes carry over. It needs `python3`.
+
 Why both an explicit flag and auto-detection: an existing file is almost never a ref
 anyone means to diff, so `:Annodiff plan.md` or `:Annodiff src/app.ts` can just do the
 right thing. A readable markdown file wins over a ref of the same name; any other file
@@ -406,7 +413,8 @@ With no args Claude asks which diff to review, offering only what applies:
   (`--pr N|URL`; a bare `12`, `#12` or PR URL works too),
 - any ref or range you type (`HEAD~3`, `A..B`, `A...B`, `--staged`).
 
-With args (`/annodiff:annodiff --pr 12`) it opens straight away.
+With args (`/annodiff:annodiff --pr 12`) it opens straight away. `/annodiff last` opens
+Claude's last answer in doc mode (see [Documents](#documents-doc-mode)).
 "Use my latest annodiff annotations" reads the newest of
 `.git/annodiff/annotations.md` and this checkout's history entries. An executable
 `$CLAUDE_PLUGIN_DATA/scripts/open.sh` replaces the bundled launcher.

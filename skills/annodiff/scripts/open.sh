@@ -7,7 +7,8 @@
 # into that pane; every close
 # (and a Neovim exit with no review closed) pastes a line saying so, notes or not.
 # One review at a time per Claude pane: a second open.sh is refused until the first closes.
-# usage: open.sh [annodiff args...]
+# usage: open.sh [annodiff args...] | open.sh --last
+#   --last: the agent's last answer in this Claude session, in doc mode (last_answer.py).
 #   No args: nothing opens; "needs_ask: true" is printed with the kinds of diff that
 #   apply here (see choices below), for the skill to ask which one.
 set -euo pipefail
@@ -32,6 +33,15 @@ if ! busy="$("$dir/review-lock.sh" check "$TMUX_PANE")"; then
   case "$where" in starting) where="still starting" ;; pid:*) where="in a tmux popup" ;; *) where="pane $where" ;; esac
   echo "error: a review opened from this pane is still open ($label, $where): wait for its close message (the user sends notes and closes it, or \\q sends and quits), then open this one" >&2
   exit 1
+fi
+# --last: the agent's last answer in this Claude session, read from the session transcript
+# by last_answer.py, written to a markdown file and opened in doc mode like any document.
+if [ "${1:-}" = --last ]; then
+  [ $# -eq 1 ] || { echo "error: --last takes no other arguments" >&2; exit 1; }
+  command -v python3 >/dev/null 2>&1 || { echo "error: --last needs python3 in PATH" >&2; exit 1; }
+  last="$(python3 -I "$dir/last_answer.py" --out-dir "${ANNODIFF_LAST_DIR:-${TMPDIR:-/tmp}/annodiff-last}")" || exit 1
+  echo "last answer: $last"
+  set -- --doc "$last"
 fi
 # A document instead of a diff: `--doc <file> [ref]`, or an existing file as the first
 # argument (optionally followed by a ref): a markdown file always, any other file unless
