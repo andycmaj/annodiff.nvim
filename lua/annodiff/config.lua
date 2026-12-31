@@ -91,7 +91,10 @@ M.defaults = {
     toggle_layout = "<localleader>i",
     next_pane = "<localleader>w", -- tree -> old -> new -> tree
     prev_pane = "<localleader>W",
-    focus_tree = "<localleader>e", -- from the tree, back to the diff
+    -- from the tree, back to the diff. After a jump opened another file in a review
+    -- window, it puts the review back and focuses the file under review; that file
+    -- gets this key, and only it
+    focus_tree = "<localleader>e",
     pick_file = "<localleader>f", -- vim.ui.select over the changed files (headings in doc mode)
     -- move between tree and diff windows; at the outer edge, :TmuxNavigateLeft/Right
     -- when vim-tmux-navigator is installed (on to the tmux pane), else :wincmd h/l

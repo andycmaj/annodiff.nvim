@@ -35,6 +35,10 @@ vim.api.nvim_create_user_command("AnnodiffClose", function()
   require("annodiff").close()
 end, { desc = "Close the review in this tab" })
 
+vim.api.nvim_create_user_command("AnnodiffBack", function()
+  require("annodiff").back()
+end, { desc = "Back to the review: after a jump, put it back and focus the file under review; else move between tree and diff" })
+
 vim.api.nvim_create_user_command("AnnodiffRefresh", function()
   require("annodiff").refresh()
 end, { desc = "Reload the changed-file list of the review in this tab" })

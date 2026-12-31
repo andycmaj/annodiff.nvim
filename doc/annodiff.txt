@@ -35,7 +35,8 @@ lazy.nvim (and LazyVim, as a file under `lua/plugins/`): >lua
   {
     "andycmaj/annodiff.nvim",
     cmd = { "Annodiff", "AnnodiffClose", "AnnodiffRefresh", "AnnodiffExport",
-            "AnnodiffSend", "AnnodiffClear", "AnnodiffLayout" },
+            "AnnodiffSend", "AnnodiffClear", "AnnodiffLayout",
+            "AnnodiffBack" },
     keys = {
       { "<leader>gvv", "<cmd>Annodiff HEAD<cr>", desc = "Annodiff HEAD" },
       { "<leader>gvb", "<cmd>Annodiff --base<cr>", desc = "Annodiff base" },
@@ -95,6 +96,12 @@ fetches `refs/pull/N/head` and the base branch and reads them read-only.
                                                              *:AnnodiffLayout*
 :AnnodiffLayout [inline|split]
                         Switch layout; no argument toggles.
+                                                               *:AnnodiffBack*
+:AnnodiffBack           Back to the review, from any window or tab. After a
+                        jump opened another file in a review window, put the
+                        tree and the diff back and focus the file under
+                        review. Else move between tree and diff, like
+                        `<localleader>e`. See |annodiff-back|.
 
 ==============================================================================
 4. DOCUMENTS (DOC MODE)                                    *annodiff-doc-mode*
@@ -152,7 +159,8 @@ in |annodiff-config|.
   `<localleader>C`          everywhere      ask about the file
   `<localleader>i`          everywhere      toggle split / inline
   `<localleader>w` / `W`    everywhere      next / previous pane (wraps)
-  `<localleader>e`          everywhere      focus tree; from tree, the diff
+  `<localleader>e`          everywhere      focus tree; from tree, the diff;
+                                            after a jump, |annodiff-back|
   `<localleader>f`          everywhere      pick a file and open it (doc
                                             mode: pick a heading)
   `<C-h>` / `<C-l>`         everywhere      window left / right (tree, diff)
@@ -163,6 +171,19 @@ it, `:wincmd h` / `l`.
 
 In the annotation float: `<C-s>` (or `<CR>` in normal mode) saves, `q` /
 `<Esc>` in normal mode cancels.
+
+                                                               *annodiff-back*
+A goto definition, a tag jump, `gf` or `:edit` in a review window opens
+another file in that window. That file gets only one review key.
+
+While the cursor is in such a file in the review tab, `<localleader>e` puts
+the tree and the diff back and focuses the file under review, at the line you
+left it on. The key goes away when you leave the file. Annodiff never sets it
+over a buffer-local map of your own. On the review's own windows,
+`<localleader>e` also puts back a side that a jump replaced. |:AnnodiffBack|
+does the same from any window or tab. A file that opens in the tree window
+moves to the diff window. `:q` in a review window still closes the review.
+Your LSP and jump keys stay as they are.
 
 ==============================================================================
 7. ANNOTATIONS                                          *annodiff-annotations*
@@ -288,6 +309,7 @@ Options merge into the defaults, so pass only what you change. Set any key to
                     `open({ "--base", "main" })`
   close()           |:AnnodiffClose|
   refresh()         |:AnnodiffRefresh|
+  back()            |:AnnodiffBack|
   export({path})    |:AnnodiffExport|
   send()            |:AnnodiffSend|
   clear({force})    |:AnnodiffClear|

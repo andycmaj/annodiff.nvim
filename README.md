@@ -32,7 +32,7 @@ return {
   -- load on first use of a command or key
   cmd = {
     "Annodiff", "AnnodiffClose", "AnnodiffRefresh", "AnnodiffExport",
-    "AnnodiffSend", "AnnodiffClear", "AnnodiffLayout",
+    "AnnodiffSend", "AnnodiffClear", "AnnodiffLayout", "AnnodiffBack",
   },
   keys = {
     -- <leader>gv is free in LazyVim (<leader>gB, gP, gd are taken)
@@ -115,7 +115,8 @@ out and clean, the right side is the worktree, so edits show live.
 
 `:AnnodiffClose`, `:AnnodiffRefresh`, `:AnnodiffExport [path]`, `:AnnodiffSend` and
 `:AnnodiffClear[!]` (drop annotations and reviewed marks; `!` skips the prompt)
-act on the review in the current tab.
+act on the review in the current tab. `:AnnodiffBack` returns to the review from any
+window or tab: see [Getting back after a jump](#getting-back-after-a-jump).
 Each review opens in its own tab: `tree | old | new`.
 
 <img src="docs/images/tree.png" width="228" alt="File tree: status letters, reviewed marks and annotation counts">
@@ -227,13 +228,31 @@ annotations drawn under their lines.*
 | `<localleader>C` | everywhere | ask about the whole file, or open its thread |
 | `<localleader>i` | everywhere | toggle split / inline layout |
 | `<localleader>w` / `<localleader>W` | everywhere | focus the next / previous pane (tree → old → new, wrapping) |
-| `<localleader>e` | everywhere | focus the tree; from the tree, back to the diff |
+| `<localleader>e` | everywhere, and on files a jump opens in the review tab | focus the tree; from the tree, back to the diff. After a jump, put the review back and focus the file under review: see [Getting back after a jump](#getting-back-after-a-jump) |
 | `<localleader>f` | everywhere | pick a changed file (`vim.ui.select`, so Telescope / fzf-lua / snacks if they replace it) and open it; filtered files are listed too. In doc mode, pick a heading |
 | `<C-h>` / `<C-l>` | everywhere | focus the window to the left / right (tree, old, new); past the outer edge, [vim-tmux-navigator](https://github.com/christoomey/vim-tmux-navigator)'s `:TmuxNavigateLeft` / `Right` when installed (on to the tmux pane), else `:wincmd h` / `l` |
 
 In the annotation float: `<C-s>` (or `<CR>` in normal mode) saves, `q` / `<Esc>`
 in normal mode cancels. A note still open in the float when the review closes or Neovim
 exits (`:qa`, `\q`) is saved, not lost; an empty one is dropped, never taken as a delete.
+
+### Getting back after a jump
+
+A goto definition, a tag jump, `gf` or `:edit` in a review window opens another file
+in that window. That file is yours, so it gets only one review key.
+
+- While the cursor is in such a file in the review tab, `<localleader>e` puts the tree
+  and the diff back and focuses the file under review, at the line you left it on. The
+  key goes away when you leave the file. Annodiff never sets it over a buffer-local map
+  of your own.
+- On the review's own windows, `<localleader>e` also puts back a side that a jump
+  replaced, then focuses the file under review.
+- `:AnnodiffBack` does the same from any window, also from another tab. Map it
+  yourself if you want a global key.
+- A file that opens in the tree window moves to the diff window, and the tree stays.
+- `:q` in a review window still closes the review.
+- Your LSP and jump keys (`gd`, `<C-o>`, `<C-i>` / `<Tab>`, `<C-h>` / `<C-l>`) stay as
+  they are on files outside the review.
 
 ## Annotations
 

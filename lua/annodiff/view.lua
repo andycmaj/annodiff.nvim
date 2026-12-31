@@ -34,6 +34,7 @@ local ns = api.nvim_create_namespace("annodiff")
 ---@type table<integer, annodiff.Session>
 local sessions = {}
 local next_id = 0
+local last_tab -- the review tab left last, for :AnnodiffBack from another tab
 
 local function notify(msg, level)
   vim.notify("annodiff: " .. msg, level or vim.log.levels.INFO)
@@ -255,6 +256,57 @@ local function unmap_real(s)
       pcall(vim.keymap.del, "x", l, { buffer = buf })
     end)
   end
+end
+
+--- The review's own buffers: they carry the full set of maps.
+local function own(s, buf)
+  if buf == s.buf_tree or buf == s.buf_old or buf == s.buf_new or buf == s.real_buf then
+    return true
+  end
+  return vim.tbl_contains(s.hidden_bufs or {}, buf)
+end
+
+local BACK_DESC = "annodiff: back to the file under review"
+
+--- A buffer that is not the review's (a file a goto definition opened) gets the
+--- focus_tree key, and nothing else, while the cursor is in it in the review tab.
+--- A buffer-local map of yours on that key wins: annodiff leaves it alone.
+local function map_foreign(s, buf)
+  local lhs = config.options.keymaps.focus_tree
+  if not lhs then
+    return
+  end
+  each_lhs(lhs, function(l)
+    local m = api.nvim_buf_call(buf, function()
+      return vim.fn.maparg(l, "n", false, true)
+    end)
+    if m.buffer ~= 1 or m.desc == BACK_DESC then
+      vim.keymap.set("n", l, function()
+        M.focus_tree(s)
+      end, { buffer = buf, nowait = true, silent = true, desc = BACK_DESC })
+    end
+  end)
+  s.foreign[buf] = true
+  if not s.back_hinted then
+    s.back_hinted = true
+    local key = type(lhs) == "table" and lhs[1] or lhs
+    notify(("%s:AnnodiffBack returns to the review"):format(key and (key .. " or ") or ""))
+  end
+end
+
+local function unmap_foreign(s, buf)
+  s.foreign[buf] = nil
+  if not api.nvim_buf_is_valid(buf) then
+    return
+  end
+  each_lhs(config.options.keymaps.focus_tree, function(l)
+    api.nvim_buf_call(buf, function()
+      local m = vim.fn.maparg(l, "n", false, true)
+      if m.buffer == 1 and m.desc == BACK_DESC then
+        pcall(vim.keymap.del, "n", l, { buffer = buf })
+      end
+    end)
+  end)
 end
 
 -- Buffers ------------------------------------------------------------------
@@ -502,17 +554,7 @@ local function tree_select(s)
   end
 end
 
-local function setup_tree(s)
-  local buf = api.nvim_create_buf(false, true)
-  pcall(api.nvim_buf_set_name, buf, ("annodiff://%d/tree"):format(s.id))
-  vim.bo[buf].buftype = "nofile"
-  vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].swapfile = false
-  vim.bo[buf].modifiable = false
-  vim.bo[buf].filetype = "annodiff"
-  s.buf_tree = buf
-  api.nvim_win_set_buf(s.win_tree, buf)
-
+local function tree_window(s)
   local wo = vim.wo[s.win_tree]
   wo.number = false
   wo.relativenumber = false
@@ -524,6 +566,21 @@ local function setup_tree(s)
   wo.cursorline = true
   wo.winfixwidth = true
   api.nvim_win_set_width(s.win_tree, config.options.tree_width)
+end
+
+local function setup_tree(s)
+  local buf = api.nvim_create_buf(false, true)
+  pcall(api.nvim_buf_set_name, buf, ("annodiff://%d/tree"):format(s.id))
+  vim.bo[buf].buftype = "nofile"
+  -- hide, not wipe: a file opened in the tree window must not destroy the tree
+  -- (close() deletes it)
+  vim.bo[buf].bufhidden = "hide"
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].filetype = "annodiff"
+  s.buf_tree = buf
+  api.nvim_win_set_buf(s.win_tree, buf)
+  tree_window(s)
 
   local km = config.options.keymaps
   nav_maps(s, buf, { close = true, tree = true })
@@ -705,6 +762,7 @@ function M.open_file(s, index, opts)
   local deleted = not use_real and new_lines == nil and old_lines ~= nil
 
   api.nvim_set_current_tabpage(s.tab)
+  s.opening = true -- the buffers swapped in below are the review's own, not foreign
   annotate.sync(s)
   annotate.save(s)
   annotate.clear(s)
@@ -767,6 +825,7 @@ function M.open_file(s, index, opts)
       pcall(api.nvim_buf_delete, buf, { force = true })
     end
   end
+  s.opening = false
 
   s.current = index
   annotate.render(s)
@@ -933,12 +992,15 @@ function M.focus_step(s, delta)
   end
 end
 
---- Focus the tree; from the tree, go back to the diff.
+--- Focus the tree; from the tree, go back to the diff. When a jump replaced a
+--- review window's buffer (see "Getting back"), or from another tab, put the
+--- review back and focus the file under review instead.
 ---@param s annodiff.Session
 function M.focus_tree(s)
-  local target = api.nvim_get_current_win() == s.win_tree and s.win_new or s.win_tree
-  if target and api.nvim_win_is_valid(target) then
-    api.nvim_set_current_win(target)
+  if api.nvim_get_current_tabpage() == s.tab and M.intact(s) then
+    api.nvim_set_current_win(api.nvim_get_current_win() == s.win_tree and s.win_new or s.win_tree)
+  elseif M.restore(s) then
+    api.nvim_set_current_win(s.win_new)
   end
 end
 
@@ -1081,6 +1143,110 @@ function M.step_hunk(s, dir)
   end
 end
 
+-- Getting back ---------------------------------------------------------------
+-- A goto definition (or :edit, a tag, gf) from a review window puts another file
+-- in that window: it has none of the review's maps, and a scratch side it replaces
+-- is gone. These put the review back.
+
+local function shows(win, buf)
+  return win ~= nil
+    and buf ~= nil
+    and api.nvim_win_is_valid(win)
+    and api.nvim_buf_is_valid(buf)
+    and api.nvim_win_get_buf(win) == buf
+end
+
+--- Every review window shows the review's own buffer for it.
+---@param s annodiff.Session
+function M.intact(s)
+  if not shows(s.win_tree, s.buf_tree) then
+    return false
+  end
+  if not s.current then
+    return true
+  end
+  if not shows(s.win_new, s.inline_side == "old" and s.buf_old or s.buf_new) then
+    return false
+  end
+  return s.layout == "inline" or shows(s.win_old, s.buf_old)
+end
+
+local function restore_tree(s)
+  if s.buf_tree and api.nvim_buf_is_valid(s.buf_tree) then
+    api.nvim_win_set_buf(s.win_tree, s.buf_tree)
+    tree_window(s)
+  else
+    setup_tree(s)
+  end
+  M.render_tree(s)
+  local row = s.current and tree_line_of(s, s.current)
+  if row then
+    api.nvim_win_set_cursor(s.win_tree, { row, 0 })
+  end
+end
+
+--- Put the tree and the open file's diff back in their windows, at the line the
+--- file was left on. Windows you split off yourself stay as they are.
+---@param s annodiff.Session
+---@return boolean ok
+function M.restore(s)
+  if not valid(s) then
+    notify("review layout is broken; run :AnnodiffClose", vim.log.levels.WARN)
+    return false
+  end
+  api.nvim_set_current_tabpage(s.tab)
+  if not shows(s.win_tree, s.buf_tree) then
+    restore_tree(s)
+  end
+  if not M.intact(s) and s.current then
+    local main = s.inline_side == "old" and s.buf_old or s.buf_new
+    local info = main and api.nvim_buf_is_valid(main) and vim.fn.getbufinfo(main)[1]
+    local line = info and info.lnum > 0 and info.lnum
+    M.open_file(s, s.current, { hunk = not line and "first" or false })
+    if line then
+      pcall(api.nvim_win_set_cursor, s.win_new, { line, 0 })
+    end
+  end
+  return true
+end
+
+--- :AnnodiffBack: focus_tree for the review in this tab, else the review tab left
+--- last (a jump that opened a file in another tab).
+function M.back_current()
+  local s = M.current() or (last_tab and sessions[last_tab])
+  if not s then
+    local _, any = next(sessions)
+    s = any
+  end
+  if not s then
+    notify("no review open", vim.log.levels.WARN)
+    return
+  end
+  M.focus_tree(s)
+end
+
+--- A file opened in the tree window (a jump made from the tree, <C-o> there) goes
+--- to the diff window, and the tree comes back.
+local function guard_tree(s)
+  if s.closing or s.switching or not valid(s) then
+    return
+  end
+  local buf = api.nvim_win_get_buf(s.win_tree)
+  if buf == s.buf_tree then
+    return
+  end
+  local cursor = api.nvim_win_get_cursor(s.win_tree)
+  local focused = api.nvim_get_current_win() == s.win_tree
+  restore_tree(s)
+  if api.nvim_buf_is_valid(buf) then
+    api.nvim_win_set_buf(s.win_new, buf)
+    pcall(api.nvim_win_set_cursor, s.win_new, cursor)
+  end
+  if focused then
+    api.nvim_set_current_win(s.win_new)
+  end
+end
+
 -- Lifecycle ----------------------------------------------------------------
 
 --- Save, export, history, send-on-close. Everything a review does on the way out
@@ -1148,9 +1314,18 @@ function M.close(s, opts)
   end
   annotate.clear(s)
   unmap_real(s)
+  for buf in pairs(s.foreign or {}) do
+    unmap_foreign(s, buf)
+  end
   drop_hidden(s)
   pcall(api.nvim_del_augroup_by_id, s.augroup)
+  local function drop_tree()
+    if s.buf_tree and api.nvim_buf_is_valid(s.buf_tree) then
+      pcall(api.nvim_buf_delete, s.buf_tree, { force = true })
+    end
+  end
   if not api.nvim_tabpage_is_valid(s.tab) then
+    drop_tree()
     return
   end
   api.nvim_set_current_tabpage(s.tab)
@@ -1161,6 +1336,7 @@ function M.close(s, opts)
     vim.cmd("enew")
     vim.cmd("only")
   end
+  drop_tree()
 end
 
 --- How \q leaves Neovim; tests replace it.
@@ -1426,6 +1602,7 @@ start = function(root, spec, entries, layout, extra)
     map = {},
     tab = api.nvim_get_current_tabpage(),
     win_new = api.nvim_get_current_win(),
+    foreign = {}, -- buffers that carry the focus_tree key now (map_foreign)
   }
   s.tree_root, s.files = tree.build(entries)
   s.layout = layout
@@ -1466,6 +1643,51 @@ start = function(root, spec, entries, layout, extra)
     end,
   })
   api.nvim_create_autocmd("ColorScheme", { group = s.augroup, callback = define_highlights })
+  -- the focus_tree key on a file that is not the review's, only while the cursor is in
+  -- it in this tab: leaving the window or the buffer takes it off again
+  api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
+    group = s.augroup,
+    callback = function(ev)
+      local win = api.nvim_get_current_win()
+      if
+        s.closing
+        or s.opening
+        or api.nvim_get_current_tabpage() ~= s.tab
+        or api.nvim_win_get_config(win).relative ~= "" -- annodiff's own floats, pickers
+        or ev.buf ~= api.nvim_get_current_buf()
+        or own(s, ev.buf)
+      then
+        return
+      end
+      map_foreign(s, ev.buf)
+    end,
+  })
+  api.nvim_create_autocmd({ "BufLeave", "WinLeave" }, {
+    group = s.augroup,
+    callback = function(ev)
+      if s.foreign[ev.buf] then
+        unmap_foreign(s, ev.buf)
+      end
+    end,
+  })
+  api.nvim_create_autocmd("BufWinEnter", {
+    group = s.augroup,
+    callback = function()
+      if api.nvim_win_is_valid(s.win_tree) and api.nvim_win_get_buf(s.win_tree) ~= s.buf_tree then
+        vim.schedule(function()
+          guard_tree(s)
+        end)
+      end
+    end,
+  })
+  api.nvim_create_autocmd("TabLeave", {
+    group = s.augroup,
+    callback = function()
+      if api.nvim_get_current_tabpage() == s.tab then
+        last_tab = s.tab
+      end
+    end,
+  })
   if s.doc then
     -- keep the index's highlight on the section the cursor is in
     api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
