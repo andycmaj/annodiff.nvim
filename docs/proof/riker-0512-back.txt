@@ -1,0 +1,163 @@
+RIKER-0512: getting back to the review after a jump to a file outside the diff.
+Repro: docs/proof/riker-0512-back.lua. It opens a review, then runs :edit src/lib.lua
+(a stand-in for goto definition: both put a file in the current window) in the new
+side, the old side or the tree, in split and inline layouts.
+
+== Before: origin/main 61fd140 (0.4.11), the jump, then <C-o>
+repro_spec.lua
+split layout, jump from new side:
+  tree: annodiff://1/tree diff=false tabmap=true
+  old: annodiff://1/HEAD/src/app.lua diff=true tabmap=true
+  new: src/lib.lua diff=false tabmap=false
+  buf_tree valid: true
+  render_tree: ok
+  ... then <C-o> (no way back in annodiff):
+  tree: annodiff://1/tree diff=false tabmap=true
+  old: annodiff://1/HEAD/src/app.lua diff=true tabmap=true
+  new: src/app.lua diff=true tabmap=true
+  buf_tree valid: true
+  render_tree: ok
+split layout, jump from old side:
+  tree: annodiff://2/tree diff=false tabmap=true
+  old: src/lib.lua diff=false tabmap=false
+  new: src/app.lua diff=true tabmap=true
+  buf_tree valid: true
+  render_tree: ok
+  ... then <C-o> (no way back in annodiff):
+  tree: annodiff://2/tree diff=false tabmap=true
+  old: src/app.lua diff=true tabmap=true
+  new: src/app.lua diff=true tabmap=true
+  buf_tree valid: true
+  render_tree: ok
+split layout, jump from tree side:
+  tree: src/lib.lua diff=false tabmap=false
+  old: annodiff://3/HEAD/src/app.lua diff=true tabmap=true
+  new: src/app.lua diff=true tabmap=true
+  buf_tree valid: false
+  render_tree: ERROR ...501/s/504550491635/scratchpad/base/lua/annodiff/view.lua:340: Invalid buffer id: 11
+  ... then <C-o> (no way back in annodiff):
+  tree: src/app.lua diff=true tabmap=true
+  old: annodiff://3/HEAD/src/app.lua diff=true tabmap=true
+  new: src/app.lua diff=true tabmap=true
+  buf_tree valid: false
+  render_tree: ERROR ...501/s/504550491635/scratchpad/base/lua/annodiff/view.lua:340: Invalid buffer id: 11
+inline layout, jump from new side:
+  tree: annodiff://4/tree diff=false tabmap=true
+  old: window gone
+  new: src/lib.lua diff=false tabmap=false
+  buf_tree valid: true
+  render_tree: ok
+  ... then <C-o> (no way back in annodiff):
+  tree: annodiff://4/tree diff=false tabmap=true
+  old: window gone
+  new: src/app.lua diff=false tabmap=true
+  buf_tree valid: true
+  render_tree: ok
+inline layout, jump from tree side:
+  tree: src/lib.lua diff=false tabmap=false
+  old: window gone
+  new: src/app.lua diff=false tabmap=true
+  buf_tree valid: false
+  render_tree: ERROR ...501/s/504550491635/scratchpad/base/lua/annodiff/view.lua:340: Invalid buffer id: 19
+  ... then <C-o> (no way back in annodiff):
+  tree: src/app.lua diff=false tabmap=true
+  old: window gone
+  new: src/app.lua diff=false tabmap=true
+  buf_tree valid: false
+  render_tree: ERROR ...501/s/504550491635/scratchpad/base/lua/annodiff/view.lua:340: Invalid buffer id: 19
+  ok    > repro ran
+
+1 passed, 0 failed
+
+== After: this branch, the jump, then :AnnodiffBack (focus lands on the file under review)
+riker-0512-back.lua
+[hint shown once: "annodiff: <localleader>e or :AnnodiffBack returns to the review"]
+split layout, jump from new side:
+  tree: annodiff://1/tree diff=false tabmap=true
+  old: annodiff://1/HEAD/src/app.lua diff=true tabmap=true
+  new: src/lib.lua diff=false tabmap=false
+  buf_tree valid: true
+  render_tree: ok
+
+  ... then :AnnodiffBack (intact=true):
+  tree: annodiff://1/tree diff=false tabmap=true
+  old: annodiff://1/HEAD/src/app.lua diff=true tabmap=true
+  new: src/app.lua diff=true tabmap=true
+  buf_tree valid: true
+  render_tree: ok
+[hint shown once: "annodiff: <localleader>e or :AnnodiffBack returns to the review"]
+split layout, jump from old side:
+  tree: annodiff://2/tree diff=false tabmap=true
+  old: src/lib.lua diff=false tabmap=false
+  new: src/app.lua diff=true tabmap=true
+  buf_tree valid: true
+  render_tree: ok
+  ... then :AnnodiffBack (intact=true):
+  tree: annodiff://2/tree diff=false tabmap=true
+  old: annodiff://2/HEAD/src/app.lua diff=true tabmap=true
+  new: src/app.lua diff=true tabmap=true
+  buf_tree valid: true
+  render_tree: ok
+
+[hint shown once: "annodiff: <localleader>e or :AnnodiffBack returns to the review"]
+split layout, jump from tree side:
+  tree: annodiff://3/tree diff=false tabmap=true
+  old: annodiff://3/HEAD/src/app.lua diff=true tabmap=true
+  new: src/lib.lua diff=false tabmap=false
+  buf_tree valid: true
+  render_tree: ok
+
+  ... then :AnnodiffBack (intact=true):
+  tree: annodiff://3/tree diff=false tabmap=true
+  old: annodiff://3/HEAD/src/app.lua diff=true tabmap=true
+  new: src/app.lua diff=true tabmap=true
+  buf_tree valid: true
+  render_tree: ok
+[hint shown once: "annodiff: <localleader>e or :AnnodiffBack returns to the review"]
+inline layout, jump from new side:
+  tree: annodiff://4/tree diff=false tabmap=true
+  old: window gone
+  new: src/lib.lua diff=false tabmap=false
+  buf_tree valid: true
+  render_tree: ok
+
+  ... then :AnnodiffBack (intact=true):
+  tree: annodiff://4/tree diff=false tabmap=true
+  old: window gone
+  new: src/app.lua diff=false tabmap=true
+  buf_tree valid: true
+  render_tree: ok
+[hint shown once: "annodiff: <localleader>e or :AnnodiffBack returns to the review"]
+inline layout, jump from tree side:
+  tree: annodiff://5/tree diff=false tabmap=true
+  old: window gone
+  new: src/lib.lua diff=false tabmap=false
+  buf_tree valid: true
+  render_tree: ok
+
+  ... then :AnnodiffBack (intact=true):
+  tree: annodiff://5/tree diff=false tabmap=true
+  old: window gone
+  new: src/app.lua diff=false tabmap=true
+  buf_tree valid: true
+  render_tree: ok
+  ok    > repro ran
+
+1 passed, 0 failed
+
+== New tests in tests/view_spec.lua, run against origin/main
+  FAIL back to the review after a jump to a file outside the diff > split layout, jump from the new side: \e restores the review
+  FAIL back to the review after a jump to a file outside the diff > split layout, jump from the old side: \e restores the review
+  FAIL back to the review after a jump to a file outside the diff > split layout, jump from the tree side: \e restores the review
+  FAIL back to the review after a jump to a file outside the diff > inline layout, jump from the new side: \e restores the review
+  FAIL back to the review after a jump to a file outside the diff > inline layout, jump from the tree side: \e restores the review
+  FAIL back to the review after a jump to a file outside the diff > opening a review and switching files give no foreign map and no hint
+  FAIL back to the review after a jump to a file outside the diff > \e keeps the line the new side was left on
+  FAIL back to the review after a jump to a file outside the diff > old side: <C-o> after a jump shows the worktree file there; \e puts HEAD back
+  FAIL back to the review after a jump to a file outside the diff > from a broken tree layout, \e on the tree restores and goes to the diff
+  FAIL back to the review after a jump to a file outside the diff > a buffer-local map of yours on \e is kept
+  FAIL back to the review after a jump to a file outside the diff > the key stays out of other tabs and goes when the review closes
+40 passed, 11 failed
+
+== Full suite on this branch (make test)
+308 passed, 0 failed

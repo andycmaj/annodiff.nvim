@@ -518,3 +518,206 @@ describe("<C-h> / <C-l> move between tree and diff", function()
     config.options.keymaps = vim.deepcopy(config.defaults.keymaps)
   end)
 end)
+
+-- RIKER-0512: a goto definition (here :edit, which puts a file in the window the same
+-- way) opens a file outside the diff in a review window. The focus_tree key (\e)
+-- and :AnnodiffBack must always lead back to the tree and the diff.
+describe("back to the review after a jump to a file outside the diff", function()
+  vim.g.maplocalleader = "\\"
+  local view = require("annodiff.view")
+  local BACK = "annodiff: back to the file under review"
+
+  local function jump_repo()
+    local dir = vim.fn.resolve(vim.fn.tempname())
+    vim.fn.mkdir(dir, "p")
+    sh(dir, { "git", "init", "-q", "-b", "main" })
+    write(dir, "src/app.lua", { "local a = 1", "local b = 2", "return a + b" })
+    write(dir, "src/lib.lua", { "-- not in the diff", "return 42" })
+    sh(dir, { "git", "add", "-A" })
+    sh(dir, { "git", "commit", "-q", "-m", "init" })
+    write(dir, "src/app.lua", { "local a = 10", "local b = 2", "return a + b" })
+    return dir
+  end
+
+  local function back_map(buf)
+    for _, m in ipairs(api.nvim_buf_get_keymap(buf, "n")) do
+      if m.lhs == "\\e" then
+        return m
+      end
+    end
+  end
+
+  local function open(layout)
+    vim.cmd.cd(jump_repo())
+    local quiet = vim.notify
+    vim.notify = function() end
+    vim.cmd("Annodiff --" .. layout .. " HEAD")
+    vim.notify = quiet
+    return view.current()
+  end
+
+  local function close(s)
+    view.close(s)
+  end
+
+  -- settle scheduled callbacks (the tree guard)
+  local function settle()
+    vim.wait(20, function()
+      return false
+    end)
+  end
+
+  local function name_of(win)
+    return api.nvim_buf_get_name(api.nvim_win_get_buf(win))
+  end
+
+  for _, layout in ipairs({ "split", "inline" }) do
+    for _, from in ipairs({ "new", "old", "tree" }) do
+      if not (layout == "inline" and from == "old") then
+        it(("%s layout, jump from the %s side: \\e restores the review"):format(layout, from), function()
+          local s = open(layout)
+          eq("src/app.lua", path_of(s))
+          api.nvim_set_current_win(s["win_" .. from])
+          vim.cmd("silent edit src/lib.lua")
+          settle()
+          local lib = api.nvim_get_current_buf()
+          truthy(name_of(0):find("src/lib.lua$"), "lib.lua is the current buffer")
+          if from == "tree" then
+            -- the tree window keeps the tree; the file goes to the diff window
+            eq(s.buf_tree, api.nvim_win_get_buf(s.win_tree))
+            eq(s.win_new, api.nvim_get_current_win())
+          end
+          eq(BACK, (back_map(lib) or {}).desc, "\\e on the jumped-to file")
+          for _, key in ipairs({ "<Tab>", "<C-h>", "<C-l>", "]c" }) do
+            truthy(vim.fn.maparg(key, "n", false, true).buffer ~= 1, key .. " is not taken")
+          end
+          press("\\e")
+          truthy(view.intact(s), "layout restored")
+          eq(s.win_new, api.nvim_get_current_win(), "on the file under review")
+          eq("src/app.lua", path_of(s))
+          eq({ "local a = 10", "local b = 2", "return a + b" }, buf_lines(s.win_new))
+          if layout == "split" then
+            eq({ "local a = 1", "local b = 2", "return a + b" }, buf_lines(s.win_old))
+            eq(true, vim.wo[s.win_old].diff)
+            eq(true, vim.wo[s.win_new].diff)
+          end
+          eq(nil, back_map(lib), "the jumped-to file loses the key when you leave it")
+          view.render_tree(s) -- the tree works again
+          eq("M app.lua", vim.trim(tree_lines(s)[#tree_lines(s)]))
+          close(s)
+        end)
+      end
+    end
+  end
+
+  it("opening a review and switching files give no foreign map and no hint", function()
+    local msgs = {}
+    local orig = vim.notify
+    vim.notify = function(m)
+      table.insert(msgs, m)
+    end
+    vim.cmd.cd(jump_repo())
+    vim.cmd("Annodiff HEAD")
+    local s = view.current()
+    view.refresh(s)
+    vim.notify = orig
+    eq({}, msgs)
+    eq({}, s.foreign)
+    eq("annodiff: focus the tree (from the tree: the diff)", back_map(api.nvim_win_get_buf(s.win_new)).desc)
+    close(s)
+  end)
+
+  it("\\e keeps the line the new side was left on", function()
+    local s = open("split")
+    api.nvim_win_set_cursor(s.win_new, { 3, 0 })
+    vim.cmd("silent edit src/lib.lua")
+    press("\\e")
+    eq(3, api.nvim_win_get_cursor(s.win_new)[1])
+    close(s)
+  end)
+
+  it("old side: <C-o> after a jump shows the worktree file there; \\e puts HEAD back", function()
+    local s = open("split")
+    api.nvim_set_current_win(s.win_old)
+    vim.cmd("silent edit src/lib.lua")
+    vim.cmd('execute "normal! \\<C-o>"')
+    settle()
+    -- the old-side scratch is gone: the old window now shows the worktree file
+    eq({ "local a = 10", "local b = 2", "return a + b" }, buf_lines(s.win_old))
+    eq(false, view.intact(s))
+    press("\\e") -- on the real file, which keeps the review's maps
+    truthy(view.intact(s))
+    eq({ "local a = 1", "local b = 2", "return a + b" }, buf_lines(s.win_old))
+    eq(s.win_new, api.nvim_get_current_win())
+    close(s)
+  end)
+
+  it("from a broken tree layout, \\e on the tree restores and goes to the diff", function()
+    local s = open("split")
+    api.nvim_set_current_win(s.win_old)
+    vim.cmd("silent edit src/lib.lua") -- the old side is gone
+    api.nvim_set_current_win(s.win_tree)
+    press("\\e")
+    truthy(view.intact(s))
+    eq(s.win_new, api.nvim_get_current_win())
+    close(s)
+  end)
+
+  it("in an intact review \\e still toggles tree and diff", function()
+    local s = open("split")
+    api.nvim_set_current_win(s.win_old)
+    press("\\e")
+    eq(s.win_tree, api.nvim_get_current_win())
+    press("\\e")
+    eq(s.win_new, api.nvim_get_current_win())
+    close(s)
+  end)
+
+  it(":q on a jumped-to file in the diff window still closes the review", function()
+    local s = open("split")
+    local tabs = #api.nvim_list_tabpages()
+    vim.cmd("silent edit src/lib.lua")
+    vim.cmd("quit")
+    vim.wait(50, function()
+      return view.current() ~= s
+    end)
+    eq(tabs - 1, #api.nvim_list_tabpages())
+    truthy(s.closing, "review closed")
+  end)
+
+  it("a buffer-local map of yours on \\e is kept", function()
+    local s = open("split")
+    vim.cmd("silent edit src/lib.lua")
+    local lib = api.nvim_get_current_buf()
+    vim.cmd("silent edit src/app.lua") -- leave lib.lua, then map on it
+    vim.keymap.set("n", "\\e", "<Nop>", { buffer = lib, desc = "mine" })
+    vim.cmd("silent buffer " .. lib)
+    eq("mine", back_map(lib).desc)
+    vim.cmd("AnnodiffBack") -- the command still works
+    truthy(view.intact(s))
+    eq("mine", back_map(lib).desc, "not deleted on leave")
+    close(s)
+    pcall(vim.keymap.del, "n", "\\e", { buffer = lib })
+  end)
+
+  it("the key stays out of other tabs and goes when the review closes", function()
+    local s = open("split")
+    vim.cmd("silent edit src/lib.lua")
+    local lib = api.nvim_get_current_buf()
+    truthy(back_map(lib))
+    vim.cmd("tab sbuffer " .. lib) -- the same file in another tab
+    eq(nil, back_map(lib), "not in another tab")
+    -- :AnnodiffBack from another tab goes to the review and restores it
+    vim.cmd("AnnodiffBack")
+    eq(s.tab, api.nvim_get_current_tabpage())
+    truthy(view.intact(s))
+    eq(s.win_new, api.nvim_get_current_win(), "another tab counts as away: the file under review")
+    api.nvim_set_current_win(s.win_new)
+    vim.cmd("silent edit src/lib.lua")
+    truthy(back_map(lib))
+    close(s)
+    eq(nil, back_map(lib), "gone after close")
+    eq(false, api.nvim_buf_is_valid(s.buf_tree), "tree buffer deleted on close")
+    vim.cmd("silent! tabonly")
+  end)
+end)
